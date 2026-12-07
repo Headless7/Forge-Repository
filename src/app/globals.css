@@ -90,6 +90,77 @@
   --shadow-lg: 0 18px 50px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.08);
 }
 
+/* ── Public site (landing, privacy, terms, contact) ────────────────────────
+   Warm charcoal neutrals over the dark theme. The accent and the review-state hues stay the
+   product's, and a product preview inside the site opts back into the app's own palette with
+   data-theme="dark". The site element carries data-theme="dark" too, so it stays dark for members
+   who use the light theme; this rule comes later in the file and wins over the app's dark neutrals. */
+.site {
+  color-scheme: dark;
+  --bg: #08090a;
+  --surface: #0f1011;
+  --surface-2: #141517;
+  --surface-3: #1b1c1f;
+  --surface-4: #26272b;
+  --border: #1e1f22;
+  --border-strong: #2e2f34;
+  --fg: #f7f8f8;
+  --fg-muted: #9ca0a8;
+  /* Lighter than the app's subtle text: here it sits on pure black and must keep 4.5:1. */
+  --fg-subtle: #7f848d;
+}
+
+/* Public site motion. Reduced motion shortens every animation (the rule at the end of this file)
+   and stops the looping ones (the rule below). */
+@keyframes site-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+/* Hero headline, one word at a time. */
+@keyframes site-word {
+  from { opacity: 0; filter: blur(10px); transform: translateY(12px); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+/* A tab's icon when the tab is picked. */
+@keyframes site-pop {
+  0% { transform: none; }
+  35% { transform: scale(1.3) rotate(-8deg); }
+  70% { transform: scale(0.94) rotate(3deg); }
+  100% { transform: none; }
+}
+/* A notification arriving on the hero board. */
+@keyframes site-toast {
+  from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+/* A card that just changed on the hero board. */
+@keyframes site-flash {
+  0% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0); }
+  20% { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6), 0 0 28px 4px rgb(255 255 255 / 0.16); }
+  100% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0); }
+}
+/* Light running along an edge. */
+@keyframes site-beam {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(400%); }
+}
+/* Something travelling along a track, left to right or top to bottom. */
+@keyframes site-travel-x {
+  from { left: 0%; }
+  to { left: 100%; }
+}
+@keyframes site-travel-y {
+  from { top: 0%; }
+  to { top: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site *,
+  .site *::before,
+  .site *::after {
+    animation-iteration-count: 1 !important;
+  }
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Code", monospace;

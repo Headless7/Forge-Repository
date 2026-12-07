@@ -4,12 +4,11 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { looksLikeActivationKey, parseInviteToken } from "@/lib/invite-link";
+import { cn } from "@/lib/utils";
 
 /** Takes the invitation link (or just its token) and opens that invitation. */
-export function InviteLinkForm() {
+export function InviteLinkForm({ className }: { className?: string }) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [error, setError] = useState<ReactNode>(null);
@@ -38,38 +37,45 @@ export function InviteLinkForm() {
   }
 
   return (
-    <form onSubmit={submit} noValidate>
-      <label htmlFor="invite-link" className="block text-[15px] font-semibold tracking-tight">
-        Have an invite link?
+    <form id="invite" onSubmit={submit} noValidate className={cn("scroll-mt-28", className)}>
+      <label htmlFor="invite-link" className="block text-[14px] text-fg-muted">
+        Have an invitation? Paste the link from your email.
       </label>
-      <p id="invite-hint" className="mt-0.5 text-[13px] text-fg-muted">
-        Paste it here to join your studio.
-      </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <Input
+      {/* The field and its action are one rounded control; the ring shows which part has focus. */}
+      <div
+        className={cn(
+          "mt-3 flex h-12 items-center gap-2 rounded-full border bg-white/[0.04] pl-5 pr-1.5 transition-colors",
+          "focus-within:bg-white/[0.06] has-[input:focus-visible]:border-white/40 has-[input:focus-visible]:ring-4 has-[input:focus-visible]:ring-white/10",
+          error ? "border-danger/70" : "border-white/15 hover:border-white/25",
+        )}
+      >
+        <input
           id="invite-link"
           name="invite-link"
           inputMode="url"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="https://forgedev.app/invite/…"
+          placeholder="forgedev.app/invite/…"
           value={value}
           onChange={(e) => {
             setValue(e.target.value);
             if (error) setError(null);
           }}
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? "invite-hint invite-error" : "invite-hint"}
-          className="h-11 min-w-0 rounded-lg px-3 text-base sm:flex-1 sm:text-sm"
+          aria-describedby={error ? "invite-error" : undefined}
+          className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-fg-subtle focus-visible:outline-none sm:text-[15px]"
         />
-        <Button type="submit" variant="primary" size="lg" className="h-11 sm:px-5">
-          Continue
-          <ArrowRight aria-hidden />
-        </Button>
+        <button
+          type="submit"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 text-[14px] font-medium text-black transition-colors hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          Join studio
+          <ArrowRight className="size-4" aria-hidden />
+        </button>
       </div>
       {error ? (
-        <p id="invite-error" role="alert" className="mt-2 text-[12.5px] text-danger">
+        <p id="invite-error" role="alert" className="mt-2.5 pl-5 text-[13.5px] leading-5 text-danger">
           {error}
         </p>
       ) : null}

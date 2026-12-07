@@ -17,9 +17,9 @@ export default function ContactPage() {
 
       <a
         href={`mailto:${SITE.contactEmail}`}
-        className="flex items-center gap-3 rounded-xl border border-border-strong/60 bg-surface/80 p-4 no-underline! shadow-sm transition-colors hover:bg-surface-3 hover:no-underline!"
+        className="flex items-center gap-3 rounded-md border border-border-strong bg-surface p-4 no-underline! transition-colors hover:bg-surface-3 hover:no-underline!"
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
+        <span className="grid size-10 shrink-0 place-items-center rounded-md border border-border text-fg-muted">
           <Mail className="size-5" aria-hidden />
         </span>
         <span className="min-w-0">
