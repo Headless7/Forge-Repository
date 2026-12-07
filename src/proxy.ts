@@ -3,7 +3,22 @@ import { NOTICE_PARAMS, NOTICE_SIGNATURE_PARAM, noticeIsAuthentic } from "./noti
 import { pageContentSecurityPolicy } from "./security-headers";
 import { SESSION_COOKIE } from "./server/auth/constants";
 
-const PUBLIC_PREFIXES = ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/verify-email", "/invite", "/dev"];
+const PUBLIC_PREFIXES = [
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/invite",
+  "/dev",
+  // The public site: privacy, terms, contact and what crawlers and security researchers look for.
+  "/privacy",
+  "/terms",
+  "/contact",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/.well-known",
+];
 
 /**
  * Cheap gate for page routes: visitors without a session cookie are sent to
@@ -18,11 +33,12 @@ export async function proxy(request: NextRequest) {
     for (const name of [...NOTICE_PARAMS, NOTICE_SIGNATURE_PARAM]) url.searchParams.delete(name);
     return NextResponse.redirect(url);
   }
-  const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // "/" is public too: signed-out visitors get the landing page, and the page sends members to their studio.
+  const isPublic = pathname === "/" || PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   if (!isPublic && !request.cookies.has(SESSION_COOKIE)) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
-    url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
     return NextResponse.redirect(url);
   }
   const headers = new Headers(request.headers);

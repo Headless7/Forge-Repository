@@ -1,4 +1,12 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { ForgeMark } from "@/components/marketing/site-chrome";
+
+const LINKS = [
+  ["/privacy", "Privacy"],
+  ["/terms", "Terms"],
+  ["/contact", "Contact"],
+] as const;
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
@@ -14,14 +22,18 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         }}
       />
       <div className="relative w-full max-w-[400px]">
-        <div className="mb-6 flex items-center justify-center gap-2.5">
-          <svg viewBox="0 0 32 32" className="size-8" aria-hidden>
-            <path d="M16 3 L28 16 L16 29 L4 16 Z" fill="var(--accent)" />
-            <path d="M16 9.5 L22 16 L16 22.5 L10 16 Z" fill="#ece9ff" />
-          </svg>
+        <Link href="/" className="mx-auto mb-6 flex w-fit items-center justify-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+          <ForgeMark className="size-8" />
           <span className="text-lg font-semibold tracking-tight">Forge</span>
-        </div>
+        </Link>
         {children}
+        <nav aria-label="Legal" className="mt-6 flex items-center justify-center gap-1 text-[12px] text-fg-subtle">
+          {LINKS.map(([href, label]) => (
+            <Link key={href} href={href} className="inline-flex min-h-6 items-center rounded px-2 hover:text-fg-muted">
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
     </main>
   );

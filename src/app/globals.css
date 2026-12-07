@@ -4,6 +4,8 @@
 @import "@xyflow/react/dist/style.css";
 
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+/* Short windows (phone landscape, a low desktop window): tighten tall layouts so the key action stays in view. */
+@custom-variant short (@media (max-height: 620px));
 
 /* ── Design tokens ─────────────────────────────────────────────────────────
    Dark is the primary theme. Accent colour is reserved for interaction/selection;
