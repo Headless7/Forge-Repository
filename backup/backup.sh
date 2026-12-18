@@ -1,6 +1,6 @@
 #!/bin/sh
 # Backs up the Forge database to an S3-compatible bucket (Cloudflare R2), then exits.
-# Railway runs it on a schedule (backup/railway.json). It only reads the database.
+# Railway runs it on a schedule (the service's Cron Schedule setting). It only reads the database.
 #
 # Settings (Railway service variables):
 #   BACKUP_DATABASE_URL          the database to back up, e.g. ${{Postgres.DATABASE_URL}}

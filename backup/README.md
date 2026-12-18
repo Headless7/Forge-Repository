@@ -9,11 +9,13 @@ Each run makes one file, `forge-<date and time>.dump`, checks the bucket holds a
 1. **Cloudflare R2:** create a bucket (e.g. `forge-db-backups`) and an R2 API token with
    *Object Read & Write* on that bucket only. Optionally add a lifecycle rule that deletes
    objects after 30 days.
-2. **Railway:** in the project, *+ Create → GitHub Repo →* this repository. In the new service's
-   *Settings*:
-   - *Source → Root Directory:* `/backup`
-   - *Config-as-code → Railway Config File:* `/backup/railway.json` (it does not follow the root
-     directory; without it the service would pick up the website's `/railway.json`)
+2. **Railway:** in the project, *+ Create → Empty Service*, connect it to this repository, and in
+   its *Settings* (everything is set here: Railway no longer lets new services use a config file):
+   - *Source → Root Directory:* `/backup` (it then builds `backup/Dockerfile`)
+   - *Railway Config File:* leave empty
+   - *Cron Schedule:* `0 1 * * *` (every day at 01:00 UTC)
+   - *Restart Policy:* Never (it runs, finishes and stops)
+   - *Watch Paths:* `/backup/**` (only changes here rebuild it)
 3. **Variables** on that service:
 
    | Variable | Value |
@@ -24,8 +26,7 @@ Each run makes one file, `forge-<date and time>.dump`, checks the bucket holds a
    | `BACKUP_S3_ACCESS_KEY_ID` | the token's Access Key ID |
    | `BACKUP_S3_SECRET_ACCESS_KEY` | the token's Secret Access Key |
 
-4. Deploy. The schedule comes from `railway.json` (`cronSchedule`, in UTC). To make a backup now,
-   use *Run now* (or redeploy) on the service. A run's logs end with `Backup stored: …`, or with
+4. Deploy. To make a backup now, use *Run now* on the service. A run's logs end with `Backup stored: …`, or with
    `BACKUP FAILED: …` and the reason.
 
 `pg_dump` comes from the `postgres:18-alpine` image and must be the same major version as the
