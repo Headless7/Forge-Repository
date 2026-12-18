@@ -28,6 +28,7 @@ import {
   projects,
   robloxResources,
   storageDeletions,
+  tierListItems,
 } from "../db/schema";
 import { AppError, forbidden, invalid } from "../errors";
 import { storage } from "../storage";
@@ -74,7 +75,11 @@ async function unitReferenced(ex: Executor, unit: string, excludeIds: string[] =
     .from(attachments)
     .where(and(match, excludeIds.length ? notInArray(attachments.id, excludeIds) : undefined))
     .limit(1);
-  return rows.length > 0;
+  if (rows.length > 0) return true;
+  // Tier list pictures are single files shared by duplicated lists (deleted items count until they're purged: they can be restored).
+  const tierMatch = unit.endsWith("/") ? sql`starts_with(${tierListItems.imageKey}, ${unit})` : eq(tierListItems.imageKey, unit);
+  const tierRows = await ex.select({ id: tierListItems.id }).from(tierListItems).where(tierMatch).limit(1);
+  return tierRows.length > 0;
 }
 
 // ── Scope ───────────────────────────────────────────────────────────────────
@@ -407,6 +412,11 @@ async function deleteTarget(tx: Executor, actor: Actor, scope: PurgeScope, bytes
           .map((r) => r.key)
           .filter((key): key is string => Boolean(key))
       : [];
+  // So are tier list pictures (the project's lists go with it).
+  if (t.type === "project") {
+    const pictures = await tx.selectDistinct({ key: tierListItems.imageKey }).from(tierListItems).where(eq(tierListItems.projectId, t.id));
+    for (const p of pictures) if (p.key) backgrounds.push(p.key);
+  }
   // Cards that stay but link to what's going: their history says the link went with it.
   if (t.type !== "project" && t.type !== "attachment") {
     const doomed =

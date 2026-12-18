@@ -299,6 +299,18 @@ export async function renderBackground(buffer: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
+/** A tier list picture: at most 512 px on its longest side, transparency kept. */
+export async function renderTierImage(buffer: Buffer): Promise<{ data: Buffer; width: number; height: number }> {
+  const sniffed = sniffMedia(buffer);
+  if (!sniffed || sniffed.kind !== "IMAGE") throw invalid("Tier list pictures must be PNG, JPG, WebP or GIF images.");
+  const { data, info } = await sharp(buffer, { limitInputPixels: 8192 * 8192 })
+    .rotate()
+    .resize(512, 512, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 88, alphaQuality: 90 })
+    .toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
+
 export async function renderAvatar(buffer: Buffer): Promise<Buffer> {
   const sniffed = sniffMedia(buffer);
   if (!sniffed || sniffed.kind !== "IMAGE") throw invalid("Avatars must be PNG, JPG, WebP or GIF images.");

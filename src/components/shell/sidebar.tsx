@@ -17,6 +17,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Rows3,
   Search,
   Settings,
   Sun,
@@ -285,6 +286,7 @@ export function Sidebar({
                     {p.forums.map((f) => (
                       <NavItem key={f.id} href={`${href}/f/${f.slug}`} icon={<span className="flex size-4 items-center justify-center text-[13px] leading-none">{f.icon}</span>} label={f.name} active={pathname === `${href}/f/${f.slug}`} collapsed={false} indent onClick={onNavigate} />
                     ))}
+                    <NavItem href={`${href}/t`} icon={<Rows3 />} label="Tier lists" active={pathname === `${href}/t` || pathname.startsWith(`${href}/t/`)} collapsed={false} indent onClick={onNavigate} />
                     <NavItem href={`${href}/activity`} icon={<Activity />} label="Activity" active={pathname === `${href}/activity`} collapsed={false} indent onClick={onNavigate} />
                     <NavItem href={`${href}/settings#members`} icon={<Users />} label="Members" collapsed={false} indent onClick={onNavigate} />
                     <NavItem href={`${href}/settings`} icon={<Settings />} label="Settings" active={pathname === `${href}/settings`} collapsed={false} indent onClick={onNavigate} />

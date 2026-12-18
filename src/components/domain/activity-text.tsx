@@ -151,6 +151,20 @@ export function describeActivity(event: ActivityDTO, resolveUser: (id: string) =
       return <>archived the forum {s(d.forumName)}</>;
     case "forum.restored":
       return <>restored the forum {s(d.forumName)}</>;
+    case "tierlist.created":
+      return d.from ? (
+        <>made the tier list <strong className="font-medium text-fg">{s(d.listName)}</strong> from {s(d.from)}</>
+      ) : (
+        <>made the tier list <strong className="font-medium text-fg">{s(d.listName)}</strong></>
+      );
+    case "tierlist.renamed":
+      return <>renamed the tier list {s(d.from)} to {s(d.to)}</>;
+    case "tierlist.archived":
+      return <>archived the tier list {s(d.listName)}</>;
+    case "tierlist.restored":
+      return <>restored the tier list {s(d.listName)}</>;
+    case "tierlist.deleted":
+      return <>deleted the tier list {s(d.listName)}</>;
     case "item.created":
       return <>reported {item}{d.milestoneName ? <> for <strong className="font-medium text-fg">{s(d.milestoneName)}</strong></> : d.old ? <> under <strong className="font-medium text-fg">Old</strong></> : null}{withCard && event.item ? <> in {event.item.forumName}</> : null}</>;
     case "item.renamed":

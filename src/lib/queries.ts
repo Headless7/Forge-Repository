@@ -33,6 +33,9 @@ export const qk = {
   /** One forum's items, tags and updates. */
   forum: (projectId: string, forumId: string) => ["forums", projectId, forumId] as const,
   item: (itemId: string) => ["item", itemId] as const,
+  /** Every tier list page of a project (a prefix: the index and whichever list is open). */
+  tierLists: (projectId: string) => ["tier-lists", projectId] as const,
+  tierList: (projectId: string, listId: string) => ["tier-lists", projectId, listId] as const,
   itemActivity: (itemId: string) => ["item-activity", itemId] as const,
 };
 

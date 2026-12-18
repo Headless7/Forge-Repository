@@ -124,6 +124,10 @@ export const PERMISSIONS = [
   /** Verify done items or send them back: everyone who works on items, not only managers, their own fixes included. */
   "item.verify",
   "item.delete",
+  /** Make tier lists, and edit the ones open to the whole team. */
+  "tierlist.create",
+  /** Edit, lock, archive and delete any tier list in the project. */
+  "tierlist.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -141,6 +145,7 @@ const WORKER: Permission[] = [
   "item.create",
   "item.editOwn",
   "item.verify",
+  "tierlist.create",
 ];
 
 const MANAGER: Permission[] = [
@@ -160,6 +165,7 @@ const MANAGER: Permission[] = [
   "forum.manage",
   "item.edit",
   "item.assign",
+  "tierlist.manage",
 ];
 
 const ADMIN: Permission[] = [

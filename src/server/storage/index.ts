@@ -49,4 +49,9 @@ export function boardBackgroundKey(parts: { studioId: string; projectId: string;
   return `studios/${parts.studioId}/projects/${parts.projectId}/boards/${parts.boardId}/background-${parts.version}.webp`;
 }
 
+/** A tier list picture (inside its project, so the project's cleanup covers it). Duplicated lists share these. */
+export function tierImageKey(parts: { studioId: string; projectId: string; listId: string; imageId: string }) {
+  return `studios/${parts.studioId}/projects/${parts.projectId}/tierlists/${parts.listId}/${parts.imageId}.webp`;
+}
+
 export type { StorageDriver } from "./types";

@@ -19,6 +19,8 @@ export type RealtimeEvent =
       itemIds?: string[];
       /** A forum's list changed without a particular item (tags, bulk changes). */
       forums?: boolean;
+      /** The project's tier lists changed (one list's contents, or the list of lists). */
+      tierLists?: boolean;
       /** Browser tab that caused the change, so it can skip its own echo. */
       clientId?: string | null;
     }
@@ -83,7 +85,7 @@ const MAX_CARD_IDS = 100;
 export function emitProjectChange(
   projectId: string,
   cardIds: Array<string | null | undefined>,
-  options: { board?: boolean; clientId?: string | null; itemIds?: string[]; forums?: boolean } = {},
+  options: { board?: boolean; clientId?: string | null; itemIds?: string[]; forums?: boolean; tierLists?: boolean } = {},
 ) {
   const ids = [...new Set(cardIds.filter((id): id is string => Boolean(id)))];
   const itemIds = [...new Set(options.itemIds ?? [])];
@@ -94,6 +96,7 @@ export function emitProjectChange(
     board: options.board ?? true,
     ...(itemIds.length ? { itemIds: itemIds.length > MAX_CARD_IDS ? [] : itemIds } : {}),
     ...(options.forums || itemIds.length ? { forums: true } : {}),
+    ...(options.tierLists ? { tierLists: true } : {}),
     clientId: options.clientId ?? null,
   };
   realtime()

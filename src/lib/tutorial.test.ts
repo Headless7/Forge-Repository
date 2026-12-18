@@ -27,6 +27,7 @@ const full: { [K in TipId]: TipFacts[K] } = {
   "access.scope": { place: "studio", canManage: true },
   "account.discord-profile": { connected: true },
   "forums.workflow": { canFix: true, canVerify: true, noun: "bug" },
+  "tierlists.ranking": { canEdit: true, touch: false },
 };
 
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean).length;
@@ -63,6 +64,11 @@ describe("tutorial tip definitions", () => {
     expect(eligible("card.attachments", { place: "attachments", canUpload: false, canEdit: true })).toBe(false);
     expect(eligible("access.scope", { place: "studio", canManage: false })).toBe(false);
     expect(eligible("card.feedback", { canComment: false, media: "image" })).toBe(false);
+    // Tier lists: only people who can change the list, with copy for how they're using it.
+    expect(eligible("tierlists.ranking", { canEdit: false, touch: false })).toBe(false);
+    expect(sentences(body("tierlists.ranking", { canEdit: true, touch: true }))).toBeLessThanOrEqual(2);
+    expect(body("tierlists.ranking", { canEdit: true, touch: true })).toMatch(/Tap an item/);
+    expect(body("tierlists.ranking", { canEdit: true, touch: true })).not.toMatch(/Ctrl/);
 
     // Copy adapts: no dragging, uploading or recording for people who can't.
     expect(body("schedule.dates", { view: "timeline", canEditAny: false, ready: true })).not.toMatch(/drag|select it/i);

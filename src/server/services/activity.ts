@@ -76,6 +76,11 @@ export type ActivityType =
   | "forum.renamed"
   | "forum.archived"
   | "forum.restored"
+  | "tierlist.created"
+  | "tierlist.renamed"
+  | "tierlist.archived"
+  | "tierlist.restored"
+  | "tierlist.deleted"
   | "item.created"
   | "item.renamed"
   | "item.description_changed"
@@ -108,6 +113,7 @@ const PROJECT_FEED_TYPES: ActivityType[] = [
   "board.restored",
   "project.created",
   "forum.created",
+  "tierlist.created",
   "item.created",
 ];
 

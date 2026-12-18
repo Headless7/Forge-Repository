@@ -59,6 +59,8 @@ export interface TipFacts {
   "account.discord-profile": { connected: boolean };
   /** Beside a forum item's actions the first time someone opens one. `noun`: what the forum calls an item ("bug"). */
   "forums.workflow": { canFix: boolean; canVerify: boolean; noun: string };
+  /** A tier list's toolbar, once someone first ranks or adds something there. `touch`: a phone or tablet. */
+  "tierlists.ranking": { canEdit: boolean; touch: boolean };
 }
 
 export type TipId = keyof TipFacts;
@@ -300,6 +302,17 @@ export const TIPS: { [K in TipId]: TipDefinition<TipFacts[K]> } = {
     eligible: always,
     side: "bottom",
     align: "start",
+  },
+  "tierlists.ranking": {
+    version: 1,
+    title: () => "Rank faster",
+    body: (f) =>
+      f.touch
+        ? "Tap an item to pick its tier, add a note or change it, or press and hold to drag it; Select moves several at once. Every change can be undone, and Duplicate with everything unranked gives each person their own copy to rank."
+        : "Shift-click or Ctrl-click to select several items and drag or move them together, and click one to add a note on why it's there. Ctrl+Z undoes any change, and Duplicate with everything unranked gives each person their own copy to rank.",
+    eligible: (f) => f.canEdit,
+    side: "bottom",
+    align: "end",
   },
 };
 

@@ -42,6 +42,7 @@ import { FOLDER_NAME_MAX } from "@/lib/canvas-folders";
 import { DISCORD_EVENTS } from "@/lib/discord";
 import { COLUMN_ICONS } from "@/lib/column-icons";
 import { API_TOKEN_MAX_DAYS, API_TOKEN_PROCEDURE_NAMES } from "@/lib/api-tokens";
+import { CAPTION_MODES, IMAGE_FITS, ITEM_SIZES, LABEL_WIDTHS, TIER_EDIT_ACCESS, TIER_LIST_LIMITS, TIER_PRESET_IDS } from "@/lib/tier-lists";
 import * as accounts from "../services/accounts";
 import * as apiTokens from "../services/api-tokens";
 import * as archive from "../services/archive";
@@ -75,6 +76,7 @@ import * as platform from "../services/platform";
 import { searchCards } from "../services/search";
 import { getStudioStorage } from "../services/storage-quota";
 import * as studios from "../services/studios";
+import * as tierLists from "../services/tier-lists";
 import { requireCard, requireItem, requireProject, requireStudio, getProjectAccess } from "../access";
 import { proc } from "./procedure";
 
@@ -106,6 +108,10 @@ const pushEndpointSchema = z.string().url().max(2048).refine((v) => v.startsWith
 const text = (max: number) => z.string().max(max);
 /** A calendar day, "YYYY-MM-DD" (checked to be a real date by the service). */
 const dueDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid due date.");
+const tierListNameSchema = z.string().trim().min(1, "Give the tier list a name.").max(TIER_LIST_LIMITS.name);
+/** Positions are sparse floats chosen by the client (see lib/tier-lists planPlacement). */
+const tierPositionSchema = z.number().finite().min(-1e12).max(1e12);
+const placementsSchema = z.array(z.object({ itemId: idSchema, tierId: idSchema.nullable(), position: tierPositionSchema })).max(TIER_LIST_LIMITS.items);
 /** A Discord id (a server, channel or user): a snowflake. */
 const discordIdSchema = z.string().regex(/^\d{5,25}$/, "Unknown Discord server.");
 
@@ -1295,6 +1301,102 @@ export const appRouter = {
   "forumTag.delete": proc({
     input: z.object({ tagId: idSchema }),
     handler: ({ actor }, i) => forums.deleteTag(actor, i),
+  }),
+
+  // ── Tier lists ──────────────────────────────────────────────────────────────
+  "tierList.index": proc({
+    input: z.object({ projectId: idSchema }),
+    handler: ({ actor }, i) => tierLists.getTierListIndex(actor, i.projectId),
+  }),
+  "tierList.get": proc({
+    input: z.union([z.object({ listId: idSchema }), z.object({ projectId: idSchema, slug: z.string().min(1).max(60) })]),
+    handler: async ({ actor }, i) => tierLists.getTierListView(actor, "listId" in i ? i.listId : await tierLists.findTierListIdBySlug(actor, i.projectId, i.slug)),
+  }),
+  "tierList.create": proc({
+    input: z.object({ projectId: idSchema, name: tierListNameSchema, description: text(TIER_LIST_LIMITS.description).optional(), preset: z.enum(TIER_PRESET_IDS).optional() }),
+    limit: { max: 60, windowMs: 60 * 60_000 },
+    handler: ({ actor }, i) => tierLists.createTierList(actor, i),
+  }),
+  "tierList.update": proc({
+    input: z.object({
+      listId: idSchema,
+      name: tierListNameSchema.optional(),
+      description: text(TIER_LIST_LIMITS.description).optional(),
+      settings: z
+        .object({ itemSize: z.enum(ITEM_SIZES), captions: z.enum(CAPTION_MODES), imageFit: z.enum(IMAGE_FITS), labelWidth: z.enum(LABEL_WIDTHS) })
+        .partial()
+        .optional(),
+      editAccess: z.enum(TIER_EDIT_ACCESS).optional(),
+      archived: z.boolean().optional(),
+    }),
+    handler: ({ actor }, i) => tierLists.updateTierList(actor, i),
+  }),
+  "tierList.duplicate": proc({
+    input: z.object({ listId: idSchema, name: text(TIER_LIST_LIMITS.name), keepPlacements: z.boolean() }),
+    limit: { max: 60, windowMs: 60 * 60_000 },
+    handler: ({ actor }, i) => tierLists.duplicateTierList(actor, i),
+  }),
+  "tierList.delete": proc({
+    input: z.object({ listId: idSchema }),
+    handler: ({ actor }, i) => tierLists.deleteTierList(actor, i),
+  }),
+  "tierList.addTier": proc({
+    input: z.object({ listId: idSchema, label: text(TIER_LIST_LIMITS.tierLabel).optional(), color: colorSchema.optional(), position: tierPositionSchema.optional() }),
+    handler: ({ actor }, i) => tierLists.addTier(actor, i),
+  }),
+  "tierList.updateTier": proc({
+    input: z.object({
+      listId: idSchema,
+      tierId: idSchema,
+      label: text(TIER_LIST_LIMITS.tierLabel).optional(),
+      note: text(TIER_LIST_LIMITS.tierNote).optional(),
+      color: colorSchema.optional(),
+      position: tierPositionSchema.optional(),
+    }),
+    handler: ({ actor }, i) => tierLists.updateTier(actor, i),
+  }),
+  "tierList.deleteTier": proc({
+    input: z.object({ listId: idSchema, tierId: idSchema }),
+    handler: ({ actor }, i) => tierLists.deleteTier(actor, i),
+  }),
+  "tierList.restoreTier": proc({
+    input: z.object({ listId: idSchema, tierId: idSchema, placements: placementsSchema }),
+    handler: ({ actor }, i) => tierLists.restoreTier(actor, i),
+  }),
+  "tierList.place": proc({
+    input: z.object({ listId: idSchema, placements: placementsSchema }),
+    limit: { max: 600, windowMs: 60_000 },
+    handler: ({ actor }, i) => tierLists.placeItems(actor, i),
+  }),
+  "tierList.addText": proc({
+    input: z.object({
+      listId: idSchema,
+      tierId: idSchema.nullable().optional(),
+      items: z
+        .array(z.object({ name: text(TIER_LIST_LIMITS.itemName), color: colorSchema.nullable().optional(), note: text(TIER_LIST_LIMITS.itemNote).optional() }))
+        .min(1)
+        .max(TIER_LIST_LIMITS.textBatch),
+    }),
+    handler: ({ actor }, i) => tierLists.addTextItems(actor, i),
+  }),
+  "tierList.updateItem": proc({
+    input: z.object({
+      listId: idSchema,
+      itemId: idSchema,
+      name: text(TIER_LIST_LIMITS.itemName).optional(),
+      note: text(TIER_LIST_LIMITS.itemNote).optional(),
+      color: colorSchema.nullable().optional(),
+      removeImage: z.boolean().optional(),
+    }),
+    handler: ({ actor }, i) => tierLists.updateItem(actor, i),
+  }),
+  "tierList.deleteItems": proc({
+    input: z.object({ listId: idSchema, itemIds: z.array(idSchema).min(1).max(TIER_LIST_LIMITS.items) }),
+    handler: ({ actor }, i) => tierLists.deleteItems(actor, i),
+  }),
+  "tierList.restoreItems": proc({
+    input: z.object({ listId: idSchema, itemIds: z.array(idSchema).min(1).max(TIER_LIST_LIMITS.items) }),
+    handler: ({ actor }, i) => tierLists.restoreItems(actor, i),
   }),
 };
 

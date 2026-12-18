@@ -35,6 +35,7 @@ interface ProjectEvent {
   board: boolean;
   itemIds?: string[];
   forums?: boolean;
+  tierLists?: boolean;
   clientId?: string | null;
 }
 
@@ -47,11 +48,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("connecting");
-  const pending = useRef<{ boards: Set<string>; cards: Set<string>; forums: Set<string>; items: Set<string>; notifications: boolean; timer: ReturnType<typeof setTimeout> | null }>({
+  const pending = useRef<{ boards: Set<string>; cards: Set<string>; forums: Set<string>; items: Set<string>; tierLists: Set<string>; notifications: boolean; timer: ReturnType<typeof setTimeout> | null }>({
     boards: new Set(),
     cards: new Set(),
     forums: new Set(),
     items: new Set(),
+    tierLists: new Set(),
     notifications: false,
     timer: null,
   });
@@ -85,6 +87,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
       refreshLinked(p.cards);
       for (const id of p.forums) void queryClient.invalidateQueries({ queryKey: qk.forums(id) });
+      for (const id of p.tierLists) void queryClient.invalidateQueries({ queryKey: qk.tierLists(id) });
       for (const id of p.items) {
         void queryClient.invalidateQueries({ queryKey: qk.item(id) });
         void queryClient.invalidateQueries({ queryKey: qk.itemActivity(id) });
@@ -94,6 +97,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       p.cards.clear();
       p.forums.clear();
       p.items.clear();
+      p.tierLists.clear();
       p.notifications = false;
     };
     const schedule = () => {
@@ -112,6 +116,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         if (projectId) {
           void queryClient.invalidateQueries({ queryKey: qk.board(projectId) });
           void queryClient.invalidateQueries({ queryKey: qk.forums(projectId) });
+          void queryClient.invalidateQueries({ queryKey: qk.tierLists(projectId) });
         }
         void queryClient.invalidateQueries({ queryKey: ["projects"] });
         if (hadConnection) {
@@ -126,6 +131,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         if (event.board && !own) pending.current.boards.add(event.projectId);
         for (const id of event.cardIds) if (!own) pending.current.cards.add(id);
         if (event.forums && !own) pending.current.forums.add(event.projectId);
+        if (event.tierLists && !own) pending.current.tierLists.add(event.projectId);
         for (const id of event.itemIds ?? []) if (!own) pending.current.items.add(id);
         // Our own writes still change other people's views of shared data (e.g. activity); refresh lightly.
         if (own) {

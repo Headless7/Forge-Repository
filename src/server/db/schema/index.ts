@@ -5,4 +5,5 @@ export * from "./media";
 export * from "./deliverables";
 export * from "./feedback";
 export * from "./forums";
+export * from "./tier-lists";
 export * from "./system";
