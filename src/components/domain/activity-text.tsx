@@ -152,7 +152,7 @@ export function describeActivity(event: ActivityDTO, resolveUser: (id: string) =
     case "forum.restored":
       return <>restored the forum {s(d.forumName)}</>;
     case "item.created":
-      return <>reported {item}{d.milestoneName ? <> for <strong className="font-medium text-fg">{s(d.milestoneName)}</strong></> : null}{withCard && event.item ? <> in {event.item.forumName}</> : null}</>;
+      return <>reported {item}{d.milestoneName ? <> for <strong className="font-medium text-fg">{s(d.milestoneName)}</strong></> : d.old ? <> under <strong className="font-medium text-fg">Old</strong></> : null}{withCard && event.item ? <> in {event.item.forumName}</> : null}</>;
     case "item.renamed":
       return <>renamed {withCard ? `a ${noun}` : `this ${noun}`} from “{s(d.from)}” to “{s(d.to)}”</>;
     case "item.description_changed":
@@ -173,7 +173,8 @@ export function describeActivity(event: ActivityDTO, resolveUser: (id: string) =
     case "item.due_changed":
       return d.to ? <>changed the due date{withCard ? <> of {item}</> : null} to {formatShortDate(s(d.to))}</> : <>removed the due date{withCard ? <> of {item}</> : null}</>;
     case "item.milestone_changed":
-      return d.to ? <>moved {item} into <strong className="font-medium text-fg">{s(d.to)}</strong></> : <>took {item} out of its update</>;
+      if (d.old) return <>filed {item} under <strong className="font-medium text-fg">Old</strong></>;
+      return d.to ? <>moved {item} into <strong className="font-medium text-fg">{s(d.to)}</strong></> : <>took {item} out of {d.fromOld ? "Old" : "its update"}</>;
     case "item.assignee_changed":
       return d.userId ? <>gave {item} to <strong className="font-medium text-fg">{resolveUser(s(d.userId))}</strong></> : <>unassigned {item}</>;
     case "item.reviewer_changed":

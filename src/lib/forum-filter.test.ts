@@ -15,6 +15,7 @@ function item(overrides: Partial<ForumItemSummaryDTO> & { title: string }): Item
     status: "OPEN",
     priority: "MEDIUM",
     milestoneId: null,
+    old: false,
     tagIds: [],
     assigneeId: null,
     reviewerId: null,
@@ -77,6 +78,25 @@ describe("forum list filters", () => {
     expect(pick({ scope: "none" })).not.toContain("Lamp floats");
   });
 
+  it("keeps Old apart from No update, and lists it under every update", () => {
+    const more = [...items, item({ title: "Ancient lamp", old: true }), item({ title: "Lamp floats", milestoneId: "u65" })];
+    const pick = (f: Partial<ItemFilters>) => filterItems(more, { ...DEFAULT_ITEM_FILTERS, ...f }, ME, "newest").map((i) => i.title);
+    expect(pick({ scope: "old" })).toEqual(["Ancient lamp"]);
+    expect(pick({ scope: "none" })).not.toContain("Ancient lamp");
+    expect(pick({ scope: "none" })).not.toContain("Lamp floats");
+    expect(pick({ scope: "u65" })).toEqual(["Lamp floats"]);
+    expect(pick({ scope: "all" })).toContain("Ancient lamp");
+  });
+
+  it("lists only fixed items waiting for verification under To verify, in the chosen update", () => {
+    const more = [...items, item({ title: "Fixed, to verify", status: "FIXED" }), item({ title: "Fixed in 6.5", status: "FIXED", milestoneId: "u65" }), item({ title: "Old fix", status: "FIXED", old: true })];
+    const pick = (f: Partial<ItemFilters>) => filterItems(more, { ...DEFAULT_ITEM_FILTERS, ...f }, ME, "newest").map((i) => i.title);
+    expect(pick({ status: "verify" })).toEqual(["Old fix", "Fixed in 6.5", "Fixed, to verify"]);
+    expect(pick({ status: "verify", scope: "u65" })).toEqual(["Fixed in 6.5"]);
+    expect(pick({ status: "verify", scope: "old" })).toEqual(["Old fix"]);
+    expect(pick({ status: "verify", assignee: "me" })).toEqual([]);
+  });
+
   it("knows when a filter (beyond the tabs) narrows the list", () => {
     expect(hasNarrowingFilters(DEFAULT_ITEM_FILTERS)).toBe(false);
     expect(hasNarrowingFilters({ ...DEFAULT_ITEM_FILTERS, scope: "u65", status: "all" })).toBe(false);
@@ -103,5 +123,16 @@ describe("forum list sorting", () => {
     const list = [item({ title: "Low", priority: "LOW" }), item({ title: "Breaking", priority: "GAME_BREAKING" }), item({ title: "High", priority: "HIGH", lastActivityAt: "2027-01-01T00:00:00.000Z" })];
     expect([...list].sort(compareItems("priority")).map((i) => i.title)).toEqual(["Breaking", "High", "Low"]);
     expect([...list].sort(compareItems("updated")).map((i) => i.title)[0]).toBe("High");
+  });
+
+  it("sorts items waiting for verification first, then in progress, open and resolved (newest first among each)", () => {
+    const list = [
+      item({ title: "Open" }),
+      item({ title: "Fixed, older", status: "FIXED" }),
+      item({ title: "Verified", status: "VERIFIED" }),
+      item({ title: "In progress", status: "IN_PROGRESS" }),
+      item({ title: "Fixed, newer", status: "FIXED" }),
+    ];
+    expect([...list].sort(compareItems("verify")).map((i) => i.title)).toEqual(["Fixed, newer", "Fixed, older", "In progress", "Open", "Verified"]);
   });
 });

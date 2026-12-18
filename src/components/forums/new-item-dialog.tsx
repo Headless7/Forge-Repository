@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Film, ImagePlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FORUM_KIND_META, ITEM_PRIORITY_META, ITEM_PRIORITY_ORDER, priorityLabel, withArticle } from "@/lib/forum-meta";
+import { FORUM_KIND_META, ITEM_PRIORITY_META, ITEM_PRIORITY_ORDER, OLD_UPDATE, fromUpdateChoice, priorityLabel, withArticle } from "@/lib/forum-meta";
 import { qk, useRpcMutation } from "@/lib/queries";
 import { recentPeopleKey } from "@/lib/recent-people";
 import type { ForumItemDetailDTO, ForumViewDTO, ItemPriority, MemberDTO } from "@/lib/types";
@@ -31,6 +31,7 @@ export function NewItemDialog({
   view,
   members,
   defaultMilestoneId,
+  defaultOld = false,
   onCreated,
 }: {
   open: boolean;
@@ -39,6 +40,8 @@ export function NewItemDialog({
   members: MemberDTO[];
   /** The update the list is filtered to, so the item lands there. */
   defaultMilestoneId: string | null;
+  /** The list is showing Old, so the item lands there. */
+  defaultOld?: boolean;
   onCreated: (item: ForumItemDetailDTO) => void;
 }) {
   const queryClient = useQueryClient();
@@ -52,7 +55,9 @@ export function NewItemDialog({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<ItemPriority>("MEDIUM");
-  const [milestoneId, setMilestoneId] = useState<string | null>(defaultMilestoneId);
+  // A milestone id, "old" or "none" (see fromUpdateChoice).
+  const defaultUpdate = defaultOld ? OLD_UPDATE.value : (defaultMilestoneId ?? "none");
+  const [update, setUpdate] = useState<string>(defaultUpdate);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
   const [reviewerId, setReviewerId] = useState<string | null>(forum.settings.defaultReviewerId);
   const [tagIds, setTagIds] = useState<string[]>([]);
@@ -61,8 +66,8 @@ export function NewItemDialog({
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) setMilestoneId(defaultMilestoneId);
-  }, [open, defaultMilestoneId]);
+    if (open) setUpdate(defaultUpdate);
+  }, [open, defaultUpdate]);
   useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), [files]);
 
   const reset = () => {
@@ -100,7 +105,7 @@ export function NewItemDialog({
 
   const submit = () => {
     if (!title.trim()) return;
-    create.mutate({ forumId: forum.id, title: title.trim(), description: description.trim() || undefined, priority, milestoneId, assigneeId, reviewerId, tagIds, dueAt });
+    create.mutate({ forumId: forum.id, title: title.trim(), description: description.trim() || undefined, priority, ...fromUpdateChoice(update), assigneeId, reviewerId, tagIds, dueAt });
   };
 
   return (
@@ -153,10 +158,11 @@ export function NewItemDialog({
               <Label>Update</Label>
               <Select<string>
                 aria-label="Update"
-                value={milestoneId ?? "none"}
-                onValueChange={(v) => setMilestoneId(v === "none" ? null : v)}
-                options={[{ value: "none", label: "No update" }, ...view.milestones.filter((m) => !m.archived).map((m) => ({ value: m.id, label: m.name }))]}
+                value={update}
+                onValueChange={setUpdate}
+                options={[{ value: "none", label: "No update" }, ...view.milestones.filter((m) => !m.archived).map((m) => ({ value: m.id, label: m.name })), { value: OLD_UPDATE.value, label: OLD_UPDATE.label }]}
               />
+              {update === OLD_UPDATE.value ? <p className="mt-1 text-[11.5px] text-fg-subtle">{OLD_UPDATE.description}</p> : null}
             </div>
             <div>
               <Label>Assign to</Label>

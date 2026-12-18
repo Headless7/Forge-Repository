@@ -5,8 +5,8 @@ import { ChevronDown, Film, Image as ImageIcon, MessageSquare, Plus, Search, Set
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULT_ITEM_FILTERS, filterItems, hasNarrowingFilters, type AssigneeFilter, type ItemFilters, type ItemSort, type ReporterFilter } from "@/lib/forum-filter";
-import { FORUM_KIND_META, ITEM_PRIORITY_ORDER, isResolvedItem, plural, priorityLabel, withArticle } from "@/lib/forum-meta";
+import { DEFAULT_ITEM_FILTERS, filterItems, hasNarrowingFilters, matchesScope, type AssigneeFilter, type ItemFilters, type ItemSort, type ReporterFilter } from "@/lib/forum-filter";
+import { FORUM_KIND_META, ITEM_PRIORITY_ORDER, OLD_UPDATE, isResolvedItem, plural, priorityLabel, statusLabel, withArticle } from "@/lib/forum-meta";
 import { qk } from "@/lib/queries";
 import { rpc } from "@/lib/rpc-client";
 import type { ForumItemSummaryDTO, ForumViewDTO, ItemPriority, MemberDTO } from "@/lib/types";
@@ -94,16 +94,20 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
   // ── Filtering ─────────────────────────────────────────────────────────────
   const unresolved = useMemo(() => view.items.filter((b) => !isResolvedItem(b.status)), [view.items]);
   const openCount = (filter: (b: ForumItemSummaryDTO) => boolean) => unresolved.filter(filter).length;
-  const scopes: Array<{ id: ItemFilters["scope"]; label: string; count: number; released?: boolean }> = [
+  // Old holds long-standing issues: its count is muted so it doesn't read as urgent.
+  const scopes: Array<{ id: ItemFilters["scope"]; label: string; count: number; released?: boolean; calm?: boolean; hint?: string }> = [
     { id: "all", label: "All updates", count: unresolved.length },
     ...view.milestones.filter((m) => !m.archived).map((m) => ({ id: m.id, label: m.name, count: openCount((b) => b.milestoneId === m.id), released: Boolean(m.releasedAt) })),
-    { id: "none", label: "No update", count: openCount((b) => !b.milestoneId) },
+    { id: "none", label: "No update", count: openCount((b) => matchesScope(b, "none")) },
+    { id: "old", label: OLD_UPDATE.label, count: openCount((b) => b.old), calm: true, hint: OLD_UPDATE.description },
   ];
+  // Done but not verified yet, in the chosen update: what "To verify" lists.
+  const toVerify = view.items.filter((b) => b.status === "FIXED" && matchesScope(b, scope)).length;
   const filtered = useMemo(() => filterItems(view.items, filters, viewerId, sort), [view.items, filters, viewerId, sort]);
   const narrowed = hasNarrowingFilters(filters);
 
   const nothingYet = view.items.length === 0;
-  const scopeLabel = scope === "all" ? "every update" : scope === "none" ? "no update" : (milestonesById.get(scope)?.name ?? "this update");
+  const scopeLabel = scope === "all" ? "every update" : scope === "none" ? "no update" : scope === "old" ? OLD_UPDATE.label : (milestonesById.get(scope)?.name ?? "this update");
 
   return (
     <div className="scrollbar-thin h-full overflow-y-auto">
@@ -167,6 +171,7 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
               key={s.id}
               type="button"
               role="tab"
+              title={s.hint}
               aria-selected={scope === s.id}
               onClick={() => set("scope")(s.id)}
               className={cn(
@@ -176,7 +181,7 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
               )}
             >
               {s.label}
-              <span className={cn("rounded-full px-1.5 text-[10.5px] font-semibold leading-4", s.count ? "bg-state-changes/15 text-state-changes" : "bg-surface-4 text-fg-subtle")}>{s.count}</span>
+              <span className={cn("rounded-full px-1.5 text-[10.5px] font-semibold leading-4", s.count && !s.calm ? "bg-state-changes/15 text-state-changes" : "bg-surface-4 text-fg-subtle")}>{s.count}</span>
             </button>
           ))}
         </div>
@@ -187,12 +192,14 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
             {(
               [
                 ["open", "Open"],
+                ["verify", "To verify"],
                 ["resolved", "Resolved"],
                 ["all", "All"],
               ] as const
             ).map(([value, label]) => (
-              <button key={value} type="button" onClick={() => set("status")(value)} className={cn("h-7 rounded px-3 font-medium", status === value ? "bg-surface-4 text-fg" : "text-fg-muted hover:text-fg")} aria-pressed={status === value}>
+              <button key={value} type="button" onClick={() => set("status")(value)} className={cn("flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-3 font-medium", status === value ? "bg-surface-4 text-fg" : "text-fg-muted hover:text-fg")} aria-pressed={status === value}>
                 {label}
+                {value === "verify" && toVerify ? <span className="rounded-full bg-state-review/15 px-1.5 text-[10.5px] font-semibold leading-4 text-state-review">{toVerify}</span> : null}
               </button>
             ))}
           </div>
@@ -214,7 +221,7 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
               Mine
             </button>
           </Tooltip>
-          <Select<ItemSort> aria-label="Sort" value={sort} onValueChange={setSort} className="h-8 w-auto min-w-28" options={[{ value: "newest", label: "Newest" }, { value: "priority", label: "Priority" }, { value: "due", label: "Due date" }, { value: "updated", label: "Recently updated" }]} />
+          <Select<ItemSort> aria-label="Sort" value={sort} onValueChange={setSort} className="h-8 w-auto min-w-28" options={[{ value: "newest", label: "Newest" }, { value: "priority", label: "Priority" }, { value: "due", label: "Due date" }, { value: "updated", label: "Recently updated" }, { value: "verify", label: "To verify first" }]} />
         </div>
 
         {/* The list */}
@@ -229,8 +236,8 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<span className="text-2xl">{forum.icon}</span>}
-              title={status === "open" ? `No open ${nouns} for ${scopeLabel}` : status === "resolved" ? `No resolved ${nouns} here` : `No ${nouns} match`}
-              description={narrowed ? "Try clearing a filter." : status === "open" ? "Nothing waiting to be done or verified." : undefined}
+              title={status === "open" ? `No open ${nouns} for ${scopeLabel}` : status === "verify" ? `Nothing waiting to be verified for ${scopeLabel}` : status === "resolved" ? `No resolved ${nouns} here` : `No ${nouns} match`}
+              description={narrowed ? "Try clearing a filter." : status === "open" ? "Nothing waiting to be done or verified." : status === "verify" ? `Nothing is marked ${statusLabel(forum.kind, "FIXED").short.toLowerCase()} right now.` : undefined}
               action={
                 narrowed ? (
                   <Button variant="secondary" onClick={() => setFilters((f) => ({ ...DEFAULT_ITEM_FILTERS, scope: f.scope, status: f.status }))}>
@@ -250,13 +257,13 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
           )}
           {!nothingYet && filtered.length ? (
             <p className="mt-2 text-[11.5px] text-fg-subtle">
-              {filtered.length} {filtered.length === 1 ? noun : nouns} · {status === "open" ? "open, in progress or waiting for verification" : status === "resolved" ? "verified or closed" : "all statuses"}
+              {filtered.length} {filtered.length === 1 ? noun : nouns} · {status === "open" ? "open, in progress or waiting for verification" : status === "verify" ? "waiting for verification" : status === "resolved" ? "verified or closed" : "all statuses"}
             </p>
           ) : null}
         </div>
       </div>
 
-      <NewItemDialog open={reporting} onOpenChange={setReporting} view={view} members={members} defaultMilestoneId={scope !== "all" && scope !== "none" ? scope : null} onCreated={(item) => openItem(item.number)} />
+      <NewItemDialog open={reporting} onOpenChange={setReporting} view={view} members={members} defaultMilestoneId={scope !== "all" && scope !== "none" && scope !== "old" ? scope : null} defaultOld={scope === "old"} onCreated={(item) => openItem(item.number)} />
       {view.viewer.permissions.includes("forum.manage") ? (
         <>
           <TagManagerDialog open={managingTags} onOpenChange={setManagingTags} tags={view.tags} forumId={forum.id} projectId={projectId} />
@@ -309,6 +316,7 @@ function ItemRow({
           ))}
           {item.dueAt ? <DueChip dueAt={item.dueAt} done={isResolvedItem(item.status)} /> : null}
           {showUpdate && milestoneName ? <span>{milestoneName}</span> : null}
+          {showUpdate && item.old ? <span className="rounded bg-surface-4 px-1 text-fg-muted">{OLD_UPDATE.label}</span> : null}
           {item.counts.attachments ? (
             <span className="inline-flex items-center gap-0.5">
               {item.cover?.kind === "VIDEO" ? <Film className="size-3" /> : <ImageIcon className="size-3" />} {item.counts.attachments}

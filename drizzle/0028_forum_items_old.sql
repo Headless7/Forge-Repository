@@ -1,0 +1,1 @@
+ALTER TABLE "forum_items" ADD COLUMN "old" boolean DEFAULT false NOT NULL;

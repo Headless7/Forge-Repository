@@ -5,7 +5,7 @@ import { CircleCheck, Copy, Eye, History, Link2, Pencil, Play, RotateCcw, Trash2
 import { Dialog as D, VisuallyHidden } from "radix-ui";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { FORUM_KIND_META, ITEM_PRIORITY_ORDER, ITEM_RESOLUTION_META, ITEM_RESOLUTION_ORDER, isResolvedItem, priorityLabel, statusLabel } from "@/lib/forum-meta";
+import { FORUM_KIND_META, ITEM_PRIORITY_ORDER, ITEM_RESOLUTION_META, ITEM_RESOLUTION_ORDER, OLD_UPDATE, fromUpdateChoice, isResolvedItem, priorityLabel, statusLabel, updateChoiceOf } from "@/lib/forum-meta";
 import { qk, useItemMutation, useRpcMutation } from "@/lib/queries";
 import { recentPeopleKey } from "@/lib/recent-people";
 import { rpc } from "@/lib/rpc-client";
@@ -118,7 +118,7 @@ export function ItemDialog({
             </Tooltip>
             <span className="hidden text-[12.5px] text-fg-muted sm:inline">
               {forum.icon} {forum.name}
-              {milestone ? <span className="text-fg-subtle"> · {milestone.name}</span> : null}
+              {milestone ? <span className="text-fg-subtle"> · {milestone.name}</span> : item?.old ? <span className="text-fg-subtle"> · {OLD_UPDATE.label}</span> : null}
             </span>
             <span className="flex-1" />
             {item ? <ItemStatusPill kind={forum.kind} status={item.status} resolution={item.resolution} size="md" short className="sm:hidden" /> : null}
@@ -208,10 +208,10 @@ export function ItemDialog({
                     <Row label="Update">
                       <Select<string>
                         aria-label="Update"
-                        value={item.milestoneId ?? "none"}
+                        value={updateChoiceOf(item)}
                         disabled={!perms.canEdit}
-                        onValueChange={(v) => update.mutate({ itemId, milestoneId: v === "none" ? null : v })}
-                        options={[{ value: "none", label: "No update" }, ...view.milestones.filter((m) => !m.archived || m.id === item.milestoneId).map((m) => ({ value: m.id, label: m.name }))]}
+                        onValueChange={(v) => update.mutate({ itemId, ...fromUpdateChoice(v) })}
+                        options={[{ value: "none", label: "No update" }, ...view.milestones.filter((m) => !m.archived || m.id === item.milestoneId).map((m) => ({ value: m.id, label: m.name })), { value: OLD_UPDATE.value, label: OLD_UPDATE.label }]}
                         className="h-7"
                       />
                     </Row>

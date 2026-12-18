@@ -1,4 +1,4 @@
-import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { ForumSettings } from "@/lib/types";
 import { users } from "./auth";
 import { createdAt, pk, tsz, updatedAt } from "./columns";
@@ -76,6 +76,12 @@ export const forumItems = pgTable(
     resolution: text({ enum: ITEM_RESOLUTIONS }),
     /** The update (milestone) it belongs to; null = not tied to an update. Unresolved items show in the global list regardless. */
     milestoneId: uuid().references(() => milestones.id, { onDelete: "set null" }),
+    /**
+     * Filed under "Old" instead of an update: it has been in the game for a long time (it should have
+     * been reported months ago), so it isn't an immediate issue for the current update. Never set
+     * together with milestoneId.
+     */
+    old: boolean().notNull().default(false),
     /** The one person fixing it. */
     assigneeId: uuid().references(() => users.id, { onDelete: "set null" }),
     /** The one person verifying the fix (null: anyone on the team may verify; nobody is notified). */

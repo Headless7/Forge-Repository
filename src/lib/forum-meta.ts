@@ -9,6 +9,24 @@ export function isResolvedItem(status: ItemStatus): boolean {
   return status === "VERIFIED" || status === "CLOSED";
 }
 
+/**
+ * "Old": a built-in place beside the updates for long-standing issues (in the game for months, only
+ * reported now), so they don't read as urgent for the current update. An item is in one update, in
+ * Old, or in neither ("No update").
+ */
+export const OLD_UPDATE = { value: "old", label: "Old", description: "Long-standing issues that have been in the game for a while: not urgent for the current update." } as const;
+
+/** The update picker's value for an item: a milestone id, "old" or "none" (milestone ids are UUIDs, so they never clash). */
+export function updateChoiceOf(item: { milestoneId: string | null; old: boolean }): string {
+  return item.milestoneId ?? (item.old ? OLD_UPDATE.value : "none");
+}
+
+/** What a picked update choice means for the item. */
+export function fromUpdateChoice(value: string): { milestoneId: string | null; old: boolean } {
+  if (value === OLD_UPDATE.value) return { milestoneId: null, old: true };
+  return { milestoneId: value === "none" ? null : value, old: false };
+}
+
 /** Colours per status (the wording depends on the forum kind: see statusLabel). */
 export const ITEM_STATUS_STYLE: Record<ItemStatus, { color: string; text: string; bg: string }> = {
   OPEN: { color: "var(--state-changes)", text: "text-state-changes", bg: "bg-state-changes/15" },

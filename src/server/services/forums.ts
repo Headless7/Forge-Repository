@@ -299,6 +299,7 @@ async function summaries(access: ProjectAccess, forum: ForumRow, rows: ItemRow[]
         priority: b.priority,
         resolution: b.resolution,
         milestoneId: b.milestoneId,
+        old: b.old,
         assigneeId: b.assigneeId,
         reviewerId: b.reviewerId,
         reportedById: b.reportedById,
@@ -384,6 +385,8 @@ export interface CreateItemInput {
   description?: string;
   priority?: ItemPriority;
   milestoneId?: string | null;
+  /** File it under "Old" (a long-standing issue) instead of an update; can't be combined with milestoneId. */
+  old?: boolean;
   assigneeId?: string | null;
   /** Undefined: the forum's default reviewer. Null: nobody (anyone on the team verifies). */
   reviewerId?: string | null;
@@ -404,6 +407,8 @@ export async function createItem(actor: Actor, input: CreateItemInput): Promise<
   if (input.assigneeId && input.assigneeId !== actor.userId) assertProjectPermission(access, "item.assign");
   if (reviewerWanted !== defaultReviewer && reviewerWanted !== actor.userId) assertProjectPermission(access, "item.assign");
 
+  if (input.old && input.milestoneId) throw invalid("Pick an update or Old, not both.");
+
   const fx = new Effects();
   const item = await db.transaction(async (tx) => {
     const milestone = input.milestoneId ? await assertMilestone(tx, input.milestoneId, project.id) : null;
@@ -421,6 +426,7 @@ export async function createItem(actor: Actor, input: CreateItemInput): Promise<
         description: input.description?.trim() ?? "",
         priority: input.priority ?? "MEDIUM",
         milestoneId: milestone?.id ?? null,
+        old: Boolean(input.old),
         assigneeId: assigneeId ?? null,
         reviewerId: reviewerId ?? null,
         reportedById: actor.userId,
@@ -437,7 +443,7 @@ export async function createItem(actor: Actor, input: CreateItemInput): Promise<
       itemId: row!.id,
       actorId: actor.userId,
       type: "item.created",
-      data: { priority: row!.priority, milestoneName: milestone?.name ?? null, noun: forum.itemLabel, forumName: forum.name },
+      data: { priority: row!.priority, milestoneName: milestone?.name ?? null, old: row!.old, noun: forum.itemLabel, forumName: forum.name },
     });
     const batch = new NotificationBatch();
     if (assigneeId) batch.add({ ...itemNotice(ctx, actor.userId, "ITEM_ASSIGNED", [assigneeId]), selfDm: true });
@@ -456,6 +462,8 @@ export interface UpdateItemInput {
   description?: string;
   priority?: ItemPriority;
   milestoneId?: string | null;
+  /** True files it under "Old" (and out of its update); false takes it out of Old. */
+  old?: boolean;
   assigneeId?: string | null;
   reviewerId?: string | null;
   tagIds?: string[];
@@ -465,8 +473,10 @@ export interface UpdateItemInput {
 export async function updateItem(actor: Actor, input: UpdateItemInput): Promise<ForumItemDetailDTO> {
   const ctx = await requireItem(actor.userId, input.itemId);
   const { item, forum, access, perms } = ctx;
-  const editsFields = input.title !== undefined || input.description !== undefined || input.priority !== undefined || input.milestoneId !== undefined || input.tagIds !== undefined || input.dueAt !== undefined;
+  const editsFields =
+    input.title !== undefined || input.description !== undefined || input.priority !== undefined || input.milestoneId !== undefined || input.old !== undefined || input.tagIds !== undefined || input.dueAt !== undefined;
   if (editsFields) assertItem(perms, "canEdit");
+  if (input.old && input.milestoneId) throw invalid("Pick an update or Old, not both.");
   if (input.assigneeId !== undefined && input.assigneeId !== item.assigneeId) {
     const takesIt = input.assigneeId === actor.userId && !item.assigneeId;
     const leavesIt = input.assigneeId === null && item.assigneeId === actor.userId;
@@ -498,10 +508,15 @@ export async function updateItem(actor: Actor, input: UpdateItemInput): Promise<
       patch.priority = input.priority;
       await log("item.priority_changed", { from: item.priority, to: input.priority });
     }
-    if (input.milestoneId !== undefined && input.milestoneId !== item.milestoneId) {
-      const milestone = input.milestoneId ? await assertMilestone(tx, input.milestoneId, item.projectId) : null;
-      patch.milestoneId = milestone?.id ?? null;
-      await log("item.milestone_changed", { to: milestone?.name ?? null });
+    // An update, Old and No update are one choice: filing it under Old takes it out of its update, and
+    // choosing an update or No update (milestoneId null) takes it out of Old.
+    const nextMilestoneId = input.old ? null : input.milestoneId !== undefined ? input.milestoneId : item.milestoneId;
+    const nextOld = input.old !== undefined ? input.old : input.milestoneId !== undefined ? false : item.old;
+    if (nextMilestoneId !== item.milestoneId || nextOld !== item.old) {
+      const milestone = nextMilestoneId && nextMilestoneId !== item.milestoneId ? await assertMilestone(tx, nextMilestoneId, item.projectId) : null;
+      if (nextMilestoneId !== item.milestoneId) patch.milestoneId = milestone?.id ?? null;
+      if (nextOld !== item.old) patch.old = nextOld;
+      await log("item.milestone_changed", { to: milestone?.name ?? null, old: nextOld, fromOld: item.old });
     }
     if (input.tagIds !== undefined) {
       const ids = await replaceTags(tx, item.id, forum.id, input.tagIds);

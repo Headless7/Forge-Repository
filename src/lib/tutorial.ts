@@ -293,7 +293,7 @@ export const TIPS: { [K in TipId]: TipDefinition<TipFacts[K]> } = {
     title: (f) => `How ${withArticle(f.noun)} gets resolved`,
     body: (f) =>
       f.canVerify
-        ? `Once ${withArticle(f.noun)} is marked done, anyone on the team, you included (even if you fixed it), verifies it in game and confirms it or sends it back. Until it's verified or closed, it stays in the Open list whichever update it belongs to.`
+        ? `Once ${withArticle(f.noun)} is marked done, anyone on the team, you included (even if you fixed it), verifies it in game and confirms it or sends it back. Until it's verified or closed, it stays in the Open list whichever update it belongs to; To verify lists only the ones waiting on that check.`
         : f.canFix
           ? `Start work to take ${withArticle(f.noun)}, then mark it done; it's verified in game before it counts as resolved. Until then it stays in the Open list whichever update it belongs to.`
           : `The assignee marks ${withArticle(f.noun)} done and the team verifies it in game before it counts as resolved. Until then it stays in the Open list whichever update it belongs to.`,

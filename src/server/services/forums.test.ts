@@ -192,6 +192,32 @@ describe("editing, tags and updates", () => {
     expect((await listItemActivity(item.id))[0]!.item).toMatchObject({ key: `${key}-B${item.number}`, forumSlug: "bugs", forumName: "Bugs" });
   });
 
+  it("files long-standing items under Old, which takes the place of an update", async () => {
+    const { createMilestone } = await import("./labels");
+    const update = await createMilestone(f.manager.actor, { projectId: f.projectId, name: "Update 6.1" });
+    const ancient = await report(f.member, { title: "Lamp has floated since launch", old: true });
+    expect(ancient).toMatchObject({ old: true, milestoneId: null });
+    await expectAppError(report(f.member, { title: "Both", old: true, milestoneId: update.id }), "VALIDATION");
+
+    // Moving it into an update takes it out of Old, and filing it under Old takes it out of the update.
+    const moved = await forums.updateItem(f.member.actor, { itemId: ancient.id, milestoneId: update.id });
+    expect(moved).toMatchObject({ old: false, milestoneId: update.id });
+    const back = await forums.updateItem(f.member.actor, { itemId: ancient.id, old: true });
+    expect(back).toMatchObject({ old: true, milestoneId: null });
+    // No update (milestoneId null) takes it out of Old too, even from a client that doesn't send `old`.
+    const none = await forums.updateItem(f.member.actor, { itemId: ancient.id, milestoneId: null });
+    expect(none).toMatchObject({ old: false, milestoneId: null });
+    // Edits that don't touch the update leave Old alone.
+    await forums.updateItem(f.member.actor, { itemId: ancient.id, old: true });
+    expect(await forums.updateItem(f.member.actor, { itemId: ancient.id, priority: "HIGH" })).toMatchObject({ old: true, milestoneId: null });
+    await forums.updateItem(f.member.actor, { itemId: ancient.id, milestoneId: null, old: false });
+    await expectAppError(forums.updateItem(f.member2.actor, { itemId: ancient.id, old: true }), "FORBIDDEN");
+
+    const { listItemActivity } = await import("./activity");
+    const moves = (await listItemActivity(ancient.id)).filter((e) => e.type === "item.milestone_changed").map((e) => e.data);
+    expect(moves).toEqual(expect.arrayContaining([expect.objectContaining({ old: true }), expect.objectContaining({ to: "Update 6.1", old: false, fromOld: true }), expect.objectContaining({ to: null, old: false, fromOld: true })]));
+  });
+
   it("tags belong to one forum, are managed by managers, and only that forum's tags count", async () => {
     await expectAppError(forums.createTag(f.member.actor, { forumId: bugsForumId, name: "Lobby", color: "#60a5fa" }), "FORBIDDEN");
     const lobby = await forums.createTag(f.manager.actor, { forumId: bugsForumId, name: "Lobby", color: "#60a5fa" });

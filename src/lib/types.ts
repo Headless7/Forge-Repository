@@ -917,6 +917,8 @@ export interface ForumItemSummaryDTO {
   resolution: ItemResolution | null;
   /** The update it belongs to (null: none). */
   milestoneId: string | null;
+  /** Filed under "Old": a long-standing issue, not tied to an update (milestoneId is then null). */
+  old: boolean;
   assigneeId: string | null;
   reviewerId: string | null;
   reportedById: string | null;
