@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, ImageOff, Inbox, Trash2 } from "lucide-react";
+import { Copy, ImagePlus, ImageOff, Inbox, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ITEM_COLORS, readableTextColor, TIER_LIST_LIMITS, type TierDTO, type TierItemDTO, type TierListSettings } from "@/lib/tier-lists";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ export function ItemDialog({
   onDelete,
   onReplacePicture,
   onRemovePicture,
+  onCopy,
 }: {
   item: TierItemDTO | null;
   tiers: TierDTO[];
@@ -36,6 +37,8 @@ export function ItemDialog({
   onDelete: (itemId: string) => void;
   onReplacePicture: (itemId: string, file: File) => Promise<void>;
   onRemovePicture: (itemId: string) => Promise<void>;
+  /** Copies the item to paste into any tier list (viewers too). */
+  onCopy: (itemId: string) => void;
 }) {
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
@@ -212,9 +215,22 @@ export function ItemDialog({
               ) : (
                 <span />
               )}
-              <Button variant="primary" size="sm" onClick={close}>
-                Done
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    commit();
+                    onCopy(item.id);
+                    onClose();
+                  }}
+                >
+                  <Copy /> Copy
+                </Button>
+                <Button variant="primary" size="sm" onClick={close}>
+                  Done
+                </Button>
+              </div>
             </DialogFooter>
           </div>
         </DialogContent>

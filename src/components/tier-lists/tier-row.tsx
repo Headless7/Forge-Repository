@@ -2,7 +2,7 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
-import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronUp, Inbox, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronUp, ClipboardPaste, Inbox, Plus, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { isHexColor, ITEM_SIZE_PX, LABEL_WIDTH_PX, readableTextColor, TIER_COLORS, TIER_LIST_LIMITS, type TierDTO, type TierItemDTO, type TierListSettings } from "@/lib/tier-lists";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,8 @@ export interface TierRowActions {
   addBelow: () => void;
   clear: () => void;
   remove: () => void;
+  /** Pastes the items copied from a tier list into this tier (absent when nothing is copied). */
+  paste?: { count: number; run: () => void };
 }
 
 /** One tier: its coloured label, its items, and (for editors) the settings and ↑/↓ controls on the right. */
@@ -236,6 +238,11 @@ function TierSettings({
         </div>
       </div>
       <div className="grid grid-cols-2 gap-1.5 border-t border-border pt-3">
+        {actions.paste ? (
+          <Button size="sm" variant="secondary" onClick={run(actions.paste.run)} className="col-span-2 justify-start">
+            <ClipboardPaste /> Paste {actions.paste.count === 1 ? "the copied item" : `${actions.paste.count} copied items`} here
+          </Button>
+        ) : null}
         <Button size="sm" variant="secondary" onClick={run(actions.addAbove)}>
           <Plus /> Add above
         </Button>

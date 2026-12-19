@@ -317,6 +317,15 @@ export function useTierList(initial: TierListViewDTO) {
       return items;
     };
 
+    /** Pastes copies of items copied from any tier list (this one too) at the end of a tier or the pool. */
+    const pasteItems = async (from: { listId: string; itemIds: string[] }, tierId: string | null) => {
+      const items = await save(() => rpc("tierList.copyItems", { listId, fromListId: from.listId, itemIds: from.itemIds, tierId }));
+      if (!items?.length) return [];
+      local.addItems(items);
+      record({ kind: "addItems", label: items.length === 1 ? "paste item" : `paste ${items.length} items`, items });
+      return items;
+    };
+
     /** Uploads pictures (a few at a time) as new items; one Undo removes the whole batch. */
     const uploadFiles = async (files: File[], tierId: string | null) => {
       const pictures = files.filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(f.name));
@@ -406,7 +415,7 @@ export function useTierList(initial: TierListViewDTO) {
       place(planPlacement(items, ranked, null, itemsIn(items, null).length), "unrank everything");
     };
 
-    return { moveItems, place, updateTier, moveTier, addTier, deleteTier, addText, uploadFiles, replacePicture, removePicture, updateItem, deleteItems, updateSettings, unrankAll };
+    return { moveItems, place, updateTier, moveTier, addTier, deleteTier, addText, pasteItems, uploadFiles, replacePicture, removePicture, updateItem, deleteItems, updateSettings, unrankAll };
   }, [listId, local, record, save, queryClient, key]);
 
   return {

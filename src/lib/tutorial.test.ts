@@ -28,6 +28,7 @@ const full: { [K in TipId]: TipFacts[K] } = {
   "account.discord-profile": { connected: true },
   "forums.workflow": { canFix: true, canVerify: true, noun: "bug" },
   "tierlists.ranking": { canEdit: true, touch: false },
+  "tierlists.copy": { canPaste: true, touch: false },
 };
 
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean).length;
@@ -69,6 +70,11 @@ describe("tutorial tip definitions", () => {
     expect(sentences(body("tierlists.ranking", { canEdit: true, touch: true }))).toBeLessThanOrEqual(2);
     expect(body("tierlists.ranking", { canEdit: true, touch: true })).toMatch(/Tap an item/);
     expect(body("tierlists.ranking", { canEdit: true, touch: true })).not.toMatch(/Ctrl/);
+    // Copying works from any list people can see; the tip is only for those who can paste somewhere.
+    expect(eligible("tierlists.copy", { canPaste: false, touch: false })).toBe(false);
+    expect(eligible("tierlists.copy", { canPaste: true, touch: true })).toBe(true);
+    expect(body("tierlists.copy", { canPaste: true, touch: true })).not.toMatch(/Ctrl|pointer/);
+    expect(body("tierlists.copy", { canPaste: true, touch: false })).toMatch(/Ctrl\+V/);
 
     // Copy adapts: no dragging, uploading or recording for people who can't.
     expect(body("schedule.dates", { view: "timeline", canEditAny: false, ready: true })).not.toMatch(/drag|select it/i);

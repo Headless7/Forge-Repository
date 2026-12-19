@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { itemsIn, planPlacement } from "@/lib/tier-lists";
@@ -5,6 +7,7 @@ import { db } from "@/server/db";
 import { tierListItems } from "@/server/db/schema";
 import { storage } from "@/server/storage";
 import { expectAppError, pngBuffer, setupStudio, type Fixture } from "@/test/helpers";
+import * as projects from "./projects";
 import { processStorageDeletions, settleStorageCleanup } from "./purge";
 import * as tiers from "./tier-lists";
 
@@ -181,6 +184,68 @@ describe("tier lists", () => {
     expect(entry.preview.map((t) => t.label)).toEqual(["S", "B", "C", "D"]);
     expect(entry.preview[0]!.items.map((i) => i.name)).toEqual(["S2", "S3", "S4", "S5", "S6", "S7"]);
     expect(index.lists.find((l) => l.id === other.id)).toMatchObject({ itemCount: 1, rankedCount: 0 });
+  });
+
+  it("copies items into any list people can edit, from any list they can see, in order and at the end of a tier", async () => {
+    // A locked list: member2 can look at it but not change it, and can still copy from it.
+    const source = await tiers.createTierList(f.member.actor, { projectId: f.projectId, name: "Copy source" });
+    await tiers.updateTierList(f.member.actor, { listId: source.id, editAccess: "CREATOR" });
+    const sv = await view(source.id);
+    const picture = await tiers.addImageItem(f.member.actor, { listId: source.id, buffer: await pngBuffer(200, 100), name: "Knight", tierId: sv.tiers[0]!.id });
+    await tiers.updateItem(f.member.actor, { listId: source.id, itemId: picture.id, note: "Tanks everything", color: "#1e3a8a" });
+    const [text, gone] = await tiers.addTextItems(f.member.actor, { listId: source.id, items: [{ name: "Archer" }, { name: "Deleted" }] });
+    await tiers.deleteItems(f.member.actor, { listId: source.id, itemIds: [gone!.id] });
+
+    const target = await tiers.createTierList(f.member2.actor, { projectId: f.projectId, name: "Copy target" });
+    const tv = await view(target.id, f.member2);
+    const a = tv.tiers[1]!;
+    await tiers.addTextItems(f.member2.actor, { listId: target.id, tierId: a.id, items: [{ name: "Already here" }] });
+    const pasted = await tiers.copyItems(f.member2.actor, { listId: target.id, fromListId: source.id, itemIds: [text!.id, picture.id, gone!.id], tierId: a.id });
+    // In the order copied, deleted ones skipped, after what was already in the tier.
+    expect(pasted.map((i) => i.name)).toEqual(["Archer", "Knight"]);
+    expect(itemsIn((await view(target.id, f.member2)).items, a.id).map((i) => i.name)).toEqual(["Already here", "Archer", "Knight"]);
+    expect(pasted[1]).toMatchObject({ note: "Tanks everything", color: "#1e3a8a", createdById: f.member2.id, image: { width: 200, height: 100 } });
+    // New items: the originals stay where they are.
+    expect(pasted.map((i) => i.id)).not.toContain(picture.id);
+    expect((await view(source.id)).items.find((i) => i.id === picture.id)?.tierId).toBe(sv.tiers[0]!.id);
+    // Same project: the copy shares the picture.
+    const keys = await db.select({ id: tierListItems.id, key: tierListItems.imageKey }).from(tierListItems).where(eq(tierListItems.id, pasted[1]!.id));
+    const [original] = await db.select({ key: tierListItems.imageKey }).from(tierListItems).where(eq(tierListItems.id, picture.id));
+    expect(keys[0]!.key).toBe(original!.key);
+    // Pasting into the same list makes duplicates in the pool.
+    const again = await tiers.copyItems(f.member.actor, { listId: source.id, fromListId: source.id, itemIds: [text!.id] });
+    expect(again[0]).toMatchObject({ name: "Archer", tierId: null });
+
+    // Who may: pasting needs edit access to the target, copying needs sight of the source.
+    await expectAppError(tiers.copyItems(f.viewer.actor, { listId: target.id, fromListId: source.id, itemIds: [text!.id] }), "FORBIDDEN");
+    await expectAppError(tiers.copyItems(f.member2.actor, { listId: source.id, fromListId: target.id, itemIds: [pasted[0]!.id] }), "FORBIDDEN");
+    await expectAppError(tiers.copyItems(f.outsider.actor, { listId: target.id, fromListId: source.id, itemIds: [text!.id] }), "NOT_FOUND");
+    // A tier of another list is refused; items that are all gone say so.
+    await expectAppError(tiers.copyItems(f.member2.actor, { listId: target.id, fromListId: source.id, itemIds: [text!.id], tierId: sv.tiers[0]!.id }), "NOT_FOUND");
+    await expectAppError(tiers.copyItems(f.member2.actor, { listId: target.id, fromListId: source.id, itemIds: [gone!.id] }), "NOT_FOUND");
+  });
+
+  it("pasting into another project copies the pictures into that project's folder", async () => {
+    const second = await projects.createProject(f.owner.actor, { studioId: f.studioId, name: `Second ${crypto.randomUUID().slice(0, 8)}`, template: "empty" });
+    const source = await tiers.createTierList(f.owner.actor, { projectId: f.projectId, name: "Cross source" });
+    const picture = await tiers.addImageItem(f.owner.actor, { listId: source.id, buffer: await pngBuffer(120, 120), name: "Mage" });
+    const target = await tiers.createTierList(f.owner.actor, { projectId: second.id, name: "Cross target" });
+    const [pasted] = await tiers.copyItems(f.owner.actor, { listId: target.id, fromListId: source.id, itemIds: [picture.id] });
+    const [row] = await db.select().from(tierListItems).where(eq(tierListItems.id, pasted!.id));
+    const [originalRow] = await db.select().from(tierListItems).where(eq(tierListItems.id, picture.id));
+    expect(row!.projectId).toBe(second.id);
+    expect(row!.imageKey).toMatch(new RegExp(`^studios/${f.studioId}/projects/${second.id}/tierlists/${target.id}/[0-9a-f-]{36}\\.webp$`));
+    expect(row!.imageKey).not.toBe(originalRow!.imageKey);
+    const [copyBytes, originalBytes] = await Promise.all([storage().stat(row!.imageKey!), storage().stat(originalRow!.imageKey!)]);
+    expect(copyBytes?.size).toBe(originalBytes?.size);
+    // A paste that can't happen (here: a tier of another list) leaves no picture copies behind.
+    const folder = path.resolve(process.env.STORAGE_LOCAL_DIR!, `studios/${f.studioId}/projects/${second.id}/tierlists/${target.id}`);
+    const filesBefore = fs.readdirSync(folder).sort();
+    expect(filesBefore).toHaveLength(1);
+    const otherTier = (await view(source.id, f.owner)).tiers[0]!;
+    await expectAppError(tiers.copyItems(f.owner.actor, { listId: target.id, fromListId: source.id, itemIds: [picture.id], tierId: otherTier.id }), "NOT_FOUND");
+    expect(fs.readdirSync(folder).sort()).toEqual(filesBefore);
+    expect(await db.select().from(tierListItems).where(eq(tierListItems.listId, target.id))).toHaveLength(1);
   });
 
   it("two lists made with the same name at once get different addresses", async () => {

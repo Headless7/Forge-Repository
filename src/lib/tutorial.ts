@@ -61,6 +61,8 @@ export interface TipFacts {
   "forums.workflow": { canFix: boolean; canVerify: boolean; noun: string };
   /** A tier list's toolbar, once someone first ranks or adds something there. `touch`: a phone or tablet. */
   "tierlists.ranking": { canEdit: boolean; touch: boolean };
+  /** A tier list's selection bar, once someone first copies items. `canPaste`: they can edit or make tier lists here. */
+  "tierlists.copy": { canPaste: boolean; touch: boolean };
 }
 
 export type TipId = keyof TipFacts;
@@ -313,6 +315,17 @@ export const TIPS: { [K in TipId]: TipDefinition<TipFacts[K]> } = {
     eligible: (f) => f.canEdit,
     side: "bottom",
     align: "end",
+  },
+  "tierlists.copy": {
+    version: 1,
+    title: () => "Paste into any tier list",
+    body: (f) =>
+      f.touch
+        ? "Open the tier list you want them in and tap Add, then Paste, or use Paste here in a tier's settings. Copies keep their caption, note and picture, and the originals stay where they are."
+        : "Open the tier list you want them in and press Ctrl+V to paste into the tier under your pointer (or Unranked), or use Add, then Paste. Copies keep their caption, note and picture, and the originals stay where they are.",
+    eligible: (f) => f.canPaste,
+    side: "top",
+    align: "center",
   },
 };
 

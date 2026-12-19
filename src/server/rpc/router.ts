@@ -1379,6 +1379,17 @@ export const appRouter = {
     }),
     handler: ({ actor }, i) => tierLists.addTextItems(actor, i),
   }),
+  "tierList.copyItems": proc({
+    input: z.object({
+      listId: idSchema,
+      fromListId: idSchema,
+      itemIds: z.array(idSchema).min(1).max(TIER_LIST_LIMITS.copyBatch),
+      tierId: idSchema.nullable().optional(),
+    }),
+    // Pictures pasted into another project are copied in storage.
+    limit: { max: 300, windowMs: 60 * 60_000 },
+    handler: ({ actor }, i) => tierLists.copyItems(actor, i),
+  }),
   "tierList.updateItem": proc({
     input: z.object({
       listId: idSchema,

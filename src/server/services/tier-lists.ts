@@ -33,7 +33,7 @@ import { requireProject, type ProjectAccess } from "../access";
 import { now } from "../clock";
 import { db, type Executor } from "../db";
 import { tierListItems, tierLists, tierListTiers } from "../db/schema";
-import { conflict, forbidden, invalid, notFound } from "../errors";
+import { AppError, conflict, forbidden, invalid, notFound } from "../errors";
 import { renderTierImage } from "../media/process";
 import { storage, tierImageKey } from "../storage";
 import { logActivity } from "./activity";
@@ -634,6 +634,97 @@ export async function addTextItems(actor: Actor, input: AddTextItemsInput): Prom
   });
   announce(ctx, actor);
   return Promise.all(rows.map(itemToDTO));
+}
+
+export interface CopyItemsInput {
+  /** The list they're pasted into (needs edit access). */
+  listId: string;
+  /** The list they were copied from (view access is enough). */
+  fromListId: string;
+  /** In the order they should appear. */
+  itemIds: string[];
+  /** Null: the unranked pool. */
+  tierId?: string | null;
+}
+
+/**
+ * Pastes copies of items from any tier list the caller can see (this one included) at the end of a
+ * tier or the pool: caption, note, colour and picture. Within a project the copies share their
+ * pictures (as duplicated lists do; a picture goes only when nothing uses it); into another project
+ * each picture is copied, so every project's files stay in its own folder.
+ */
+export async function copyItems(actor: Actor, input: CopyItemsInput): Promise<TierItemDTO[]> {
+  const source = await requireTierList(actor.userId, input.fromListId).catch(() => {
+    throw new AppError("NOT_FOUND", "The tier list you copied from was deleted, or you no longer have access to it.");
+  });
+  const ctx = await requireTierList(actor.userId, input.listId);
+  assertEdit(ctx);
+  const found = await db
+    .select()
+    .from(tierListItems)
+    .where(and(eq(tierListItems.listId, source.list.id), inArray(tierListItems.id, input.itemIds), isNull(tierListItems.deletedAt)));
+  if (!found.length) throw new AppError("NOT_FOUND", "The items you copied were deleted since, so there's nothing to paste.");
+  const order = new Map(input.itemIds.map((id, n) => [id, n]));
+  found.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+
+  const ownPictures = source.list.projectId === ctx.list.projectId;
+  const pictureKeys = new Map<string, string>();
+  const pictureFor = (key: string | null) => (key ? (ownPictures ? key : (pictureKeys.get(key) ?? null)) : null);
+
+  let saved = false;
+  try {
+    if (!ownPictures) {
+      const queue = [...new Set(found.map((i) => i.imageKey).filter((k): k is string => Boolean(k)))];
+      const worker = async () => {
+        for (let key = queue.shift(); key; key = queue.shift()) {
+          const stat = await storage().stat(key);
+          if (!stat?.size) continue; // A missing picture: the copy is a text item.
+          const copy = tierImageKey({ studioId: ctx.access.studioId, projectId: ctx.list.projectId, listId: ctx.list.id, imageId: crypto.randomUUID() });
+          pictureKeys.set(key, copy);
+          await storage().put(copy, await storage().readHead(key, stat.size), "image/webp");
+        }
+      };
+      // Let every copy settle before giving up, so the clean-up below sees all of them.
+      const failed = (await Promise.allSettled(Array.from({ length: 6 }, worker))).find((r) => r.status === "rejected");
+      if (failed) throw failed.reason;
+    }
+    const rows = await db.transaction(async (tx) => {
+      await lockList(tx, ctx.list.id);
+      if (input.tierId) await requireTier(tx, ctx.list.id, input.tierId);
+      if ((await itemCount(tx, ctx.list.id)) + found.length > TIER_LIST_LIMITS.items) throw conflict(`A tier list can hold up to ${TIER_LIST_LIMITS.items} items.`);
+      const start = await endPosition(tx, ctx.list.id, input.tierId ?? null);
+      const created = await tx
+        .insert(tierListItems)
+        .values(
+          found.map((i, n) => {
+            const imageKey = pictureFor(i.imageKey);
+            return {
+              listId: ctx.list.id,
+              projectId: ctx.list.projectId,
+              tierId: input.tierId ?? null,
+              position: start + (n + 1) * POSITION_GAP,
+              name: i.name,
+              note: i.note,
+              color: i.color,
+              imageKey,
+              imageWidth: imageKey ? i.imageWidth : null,
+              imageHeight: imageKey ? i.imageHeight : null,
+              createdById: actor.userId,
+            };
+          }),
+        )
+        .returning();
+      await touch(tx, ctx.list.id);
+      return created;
+    });
+    saved = true;
+    announce(ctx, actor);
+    return Promise.all(rows.map(itemToDTO));
+  } catch (error) {
+    // Nothing was pasted: the picture copies made for it aren't needed (once saved, the copies use them).
+    if (!saved) for (const key of pictureKeys.values()) await storage().delete(key).catch(() => {});
+    throw error;
+  }
 }
 
 /**

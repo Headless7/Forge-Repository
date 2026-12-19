@@ -19,6 +19,8 @@ export const TIER_LIST_LIMITS = {
   itemNote: 1000,
   /** Text items added in one go ("one per line"). */
   textBatch: 200,
+  /** Items copied and pasted in one go (a whole list is better duplicated). */
+  copyBatch: 500,
   /** Upload size of one picture, before it's shrunk and stored as WebP. */
   imageBytes: 12 * 1024 * 1024,
 } as const;
