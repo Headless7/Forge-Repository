@@ -562,8 +562,8 @@ export async function updateItem(actor: Actor, input: UpdateItemInput): Promise<
 
 /**
  * Moves an item along: In progress (the assignee starts, taking it if nobody has it) → Fixed / done
- * (waits for verification) → Verified by the reviewer; or Closed with a reason. Reopening (to Open,
- * or back to In progress from done) clears what was recorded.
+ * (by anyone on the team, not only the assignee; waits for verification) → Verified by the reviewer;
+ * or Closed with a reason. Reopening (to Open, or back to In progress from done) clears what was recorded.
  */
 export async function setItemStatus(actor: Actor, input: { itemId: string; status: ItemStatus; resolution?: ItemResolution | null }): Promise<ForumItemDetailDTO> {
   const ctx = await requireItem(actor.userId, input.itemId);
@@ -592,11 +592,13 @@ export async function setItemStatus(actor: Actor, input: { itemId: string; statu
       break;
     }
     case "FIXED": {
-      assertItem(perms, "canEdit", `Only the assignee or a manager can mark a ${forum.itemLabel} done.`);
+      // Anyone on the team may mark it done, assigned to them or not; fixedById records who did.
+      assertItem(perms, "canMarkDone", `You don't have permission to mark this ${forum.itemLabel} done.`);
       if (from === "VERIFIED" || from === "CLOSED") throw invalid("Reopen it first.");
       Object.assign(patch, { fixedAt: at, fixedById: actor.userId, verifiedAt: null, verifiedById: null });
       if (!item.assigneeId) patch.assigneeId = actor.userId;
-      batch.add(itemNotice(ctx, actor.userId, "ITEM_FIXED", others([item.reviewerId ?? item.reportedById])));
+      // Whoever verifies hears it's ready; an assignee someone else finished it for hears too, so they stop on it.
+      batch.add(itemNotice(ctx, actor.userId, "ITEM_FIXED", others([item.reviewerId ?? item.reportedById, item.assigneeId])));
       break;
     }
     case "VERIFIED": {

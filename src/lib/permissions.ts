@@ -121,7 +121,7 @@ export const PERMISSIONS = [
   /** Change items you reported, are fixing or are verifying. */
   "item.editOwn",
   "item.assign",
-  /** Verify done items or send them back: everyone who works on items, not only managers, their own fixes included. */
+  /** Mark any item done, and verify done items or send them back: everyone who works on items, not only managers, their own fixes included. */
   "item.verify",
   "item.delete",
   /** Make tier lists, and edit the ones open to the whole team. */
@@ -282,8 +282,10 @@ export interface ItemPermissionInput {
 
 export interface ItemPermissions {
   canView: boolean;
-  /** Title, description, priority, update, tags; also the workflow (start, mark done). */
+  /** Title, description, priority, update, tags; also starting work. */
   canEdit: boolean;
+  /** Mark it done (it then waits for verification): anyone who works on items, not only its assignee. */
+  canMarkDone: boolean;
   /** Pick the assignee and the reviewer. */
   canAssign: boolean;
   /** Take an unassigned item (become its assignee). */
@@ -308,6 +310,9 @@ export function itemPermissions({ role, userId, item, readOnly }: ItemPermission
   const base: ItemPermissions = {
     canView: has("project.view"),
     canEdit,
+    // Whoever on the team actually finished it marks it done, whether or not it's assigned to them;
+    // it's still verified before it counts as resolved.
+    canMarkDone: canEdit || has("item.verify"),
     canAssign: has("item.assign"),
     canSelfAssign: has("item.create"),
     // The named reviewer or anyone on the team (testers included), whoever fixed it too: forums always allow
@@ -322,5 +327,5 @@ export function itemPermissions({ role, userId, item, readOnly }: ItemPermission
   };
   if (!readOnly) return base;
   // Read-only (archived): only Admins still delete.
-  return { ...base, canEdit: false, canAssign: false, canSelfAssign: false, canVerify: false, canClose: false, canComment: false, canUpload: false, canDelete: has("item.delete"), canManageTags: false };
+  return { ...base, canEdit: false, canMarkDone: false, canAssign: false, canSelfAssign: false, canVerify: false, canClose: false, canComment: false, canUpload: false, canDelete: has("item.delete"), canManageTags: false };
 }

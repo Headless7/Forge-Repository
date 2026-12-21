@@ -104,7 +104,7 @@ describe("the workflow", () => {
     const item = await report(f.manager, { title: "Auto roll stops after 10", assigneeId: f.member.id, reviewerId: f.developer.id });
     const started = await forums.setItemStatus(f.member.actor, { itemId: item.id, status: "IN_PROGRESS" });
     expect(started.status).toBe("IN_PROGRESS");
-    await expectAppError(forums.setItemStatus(f.member2.actor, { itemId: item.id, status: "FIXED" }), "FORBIDDEN");
+    await expectAppError(forums.setItemStatus(f.viewer.actor, { itemId: item.id, status: "FIXED" }), "FORBIDDEN");
     const fixed = await forums.setItemStatus(f.member.actor, { itemId: item.id, status: "FIXED" });
     expect(fixed).toMatchObject({ status: "FIXED", fixedById: f.member.id });
     expect(fixed.fixedAt).not.toBeNull();
@@ -162,7 +162,23 @@ describe("the workflow", () => {
     const taken = await forums.setItemStatus(f.developer.actor, { itemId: item.id, status: "IN_PROGRESS" });
     expect(taken.assigneeId).toBe(f.developer.id);
     await expectAppError(forums.updateItem(f.member2.actor, { itemId: item.id, assigneeId: f.member2.id }), "FORBIDDEN");
-    await expectAppError(forums.setItemStatus(f.member2.actor, { itemId: item.id, status: "FIXED" }), "FORBIDDEN");
+  });
+
+  it("lets another teammate mark someone else's item done, keeping the assignee and telling them", async () => {
+    const item = await report(f.manager, { title: "Stage select needs a start button", assigneeId: f.developer.id, reviewerId: f.manager.id }, qaForumId);
+    await forums.setItemStatus(f.developer.actor, { itemId: item.id, status: "IN_PROGRESS" });
+    // member2 isn't the assignee, reporter or reviewer: they can't edit it, but they can mark it done.
+    const theirView = await forums.getItem(f.member2.actor, item.id);
+    expect(theirView.permissions).toMatchObject({ canEdit: false, canMarkDone: true });
+    expect((await forums.getItem(f.viewer.actor, item.id)).permissions.canMarkDone).toBe(false);
+    await expectAppError(forums.setItemStatus(f.viewer.actor, { itemId: item.id, status: "FIXED" }), "FORBIDDEN");
+    const fixed = await forums.setItemStatus(f.member2.actor, { itemId: item.id, status: "FIXED" });
+    expect(fixed).toMatchObject({ status: "FIXED", fixedById: f.member2.id, assigneeId: f.developer.id });
+    expect((await notes(f.developer.id, item.id)).map((n) => n.type)).toContain("ITEM_FIXED");
+    expect((await notes(f.manager.id, item.id)).map((n) => n.type)).toContain("ITEM_FIXED");
+    // Straight from Open works too.
+    const open = await report(f.manager, { title: "Find match button hidden", assigneeId: f.developer.id }, qaForumId);
+    expect((await forums.setItemStatus(f.member2.actor, { itemId: open.id, status: "FIXED" })).status).toBe("FIXED");
   });
 
   it("closes without doing it for a reason, by a manager or the reporter", async () => {

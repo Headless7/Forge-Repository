@@ -62,7 +62,7 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, Meta> = {
   WATCHED_CARD: { group: "Following", push: false, label: "Watched cards", description: "Significant updates on cards you watch (new revisions, status changes)." },
   ITEM_ASSIGNED: { group: "Forums", push: true, label: "Items assigned to you", description: "A bug or QA item is given to you to fix." },
   ITEM_REVIEWER_ASSIGNED: { group: "Forums", push: true, label: "Items to verify", description: "You're made the reviewer of a bug or QA item: you verify it once it's done." },
-  ITEM_FIXED: { group: "Forums", push: true, label: "Done, to verify", description: "An item you review (or reported) is marked done and waits for verification." },
+  ITEM_FIXED: { group: "Forums", push: true, label: "Done, to verify", description: "An item you review (or reported), or one assigned to you that someone else finished, is marked done and waits for verification." },
   ITEM_RESOLVED: { group: "Forums", push: false, label: "Items resolved", description: "An item you reported or worked on is verified or closed." },
   ITEM_REOPENED: { group: "Forums", push: true, label: "Items reopened", description: "An item you're working on is sent back." },
   ITEM_COMMENT: { group: "Forums", push: false, label: "Item comments", description: "New comments on bugs or QA items you reported, work on or verify." },

@@ -185,7 +185,7 @@ export function ItemDialog({
                 </div>
 
                 <aside className="grid content-start gap-3 lg:sticky lg:top-0">
-                  <TipAnchor tip="forums.workflow" facts={{ canFix: perms.canEdit || (perms.canSelfAssign && !item.assigneeId), canVerify: perms.canVerify, noun }}>
+                  <TipAnchor tip="forums.workflow" facts={{ canFix: perms.canMarkDone || (perms.canSelfAssign && !item.assigneeId), canVerify: perms.canVerify, noun }}>
                     <section className="rounded-xl border border-border bg-surface-2 p-3" aria-label="Workflow">
                       <p className="mb-2 text-[12px] text-fg-muted">{statusLabel(forum.kind, item.status).description}</p>
                       <StatusActions item={item} forum={forum} pending={setStatus.isPending} onStatus={(status, resolution) => setStatus.mutate({ itemId, status, resolution })} />
@@ -295,7 +295,7 @@ function StatusActions({ item, forum, pending, onStatus }: { item: ForumItemDeta
             <Play /> {item.assigneeId ? "Start work" : "Take it & start"}
           </Button>,
         );
-      if (p.canEdit)
+      if (p.canMarkDone)
         buttons.push(
           <Button key="done" variant="secondary" size="sm" loading={pending} onClick={() => onStatus("FIXED")}>
             <CircleCheck /> {words.done}
@@ -303,7 +303,7 @@ function StatusActions({ item, forum, pending, onStatus }: { item: ForumItemDeta
         );
       break;
     case "IN_PROGRESS":
-      if (p.canEdit)
+      if (p.canMarkDone)
         buttons.push(
           <Button key="done" variant="primary" size="sm" loading={pending} onClick={() => onStatus("FIXED")}>
             <CircleCheck /> {words.done}

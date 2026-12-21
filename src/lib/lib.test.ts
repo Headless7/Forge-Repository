@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countMyWork, isMyWork, matchesFilters, parseFilters, writeFilters, EMPTY_FILTERS } from "@/components/board/filters";
 import { extractMentions } from "./mentions";
-import { canGrantRole, canManageMember, cardPermissions, roleHas } from "./permissions";
+import { canGrantRole, canManageMember, cardPermissions, itemPermissions, roleHas } from "./permissions";
 import { positionBetween, resolveInsertIndex, spacedPositions } from "./positions";
 import type { CardSummaryDTO } from "./types";
 import { safeRedirectPath } from "./safe-redirect";
@@ -49,6 +49,14 @@ describe("permissions", () => {
     expect(managerOnOwnWork.canReview).toBe(false);
     expect(cardPermissions({ ...base, allowSelfApproval: true, role: "MANAGER", card: { createdById: "x", assigneeIds: ["u1"] } }).canReview).toBe(true);
     expect(cardPermissions({ ...base, role: "VIEWER", card: { createdById: "u1", assigneeIds: ["u1"] } })).toMatchObject({ canEdit: false, canComment: false });
+  });
+
+  it("lets any teammate mark a forum item done, but not viewers or archived items", () => {
+    const item = { reportedById: "x", assigneeId: "someone-else", reviewerId: null };
+    for (const role of ["DEVELOPER", "CONTRIBUTOR", "MANAGER"]) expect(itemPermissions({ role, userId: "u1", item }).canMarkDone).toBe(true);
+    expect(itemPermissions({ role: "DEVELOPER", userId: "u1", item }).canEdit).toBe(false);
+    expect(itemPermissions({ role: "VIEWER", userId: "u1", item }).canMarkDone).toBe(false);
+    expect(itemPermissions({ role: "DEVELOPER", userId: "u1", item, readOnly: true }).canMarkDone).toBe(false);
   });
 
   it("restricts who can grant and manage roles", () => {
