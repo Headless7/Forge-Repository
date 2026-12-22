@@ -30,6 +30,7 @@ export async function register() {
   const { recoverMediaJobs } = await import("./server/services/media");
   const { sharedRateLimiter } = await import("./server/rate-limit");
   const { processStorageDeletions } = await import("./server/services/purge");
+  const { tidyResolvedItems } = await import("./server/services/forum-retention");
   const { processPushDeliveries } = await import("./server/services/push");
   const { processDiscordDeliveries, runDiscordDueDigests } = await import("./server/services/discord");
   const { processDiscordDmDeliveries } = await import("./server/services/discord-dm");
@@ -59,6 +60,9 @@ export async function register() {
   setTimeout(safely("roblox-cache", evictStaleRobloxAssets), 60_000);
   setInterval(safely("roblox-cache", evictStaleRobloxAssets), 60 * 60_000);
   setInterval(safely("rate-limits", () => sharedRateLimiter.sweep()), 60 * 60_000);
+  // Resolved forum items: archived after two quiet weeks, deleted after their stay in the archive.
+  setTimeout(safely("forum-archive", () => tidyResolvedItems()), 75_000);
+  setInterval(safely("forum-archive", () => tidyResolvedItems()), 60 * 60_000);
   // Files freed by permanent deletions: removed once unreferenced, retried until it succeeds.
   setTimeout(safely("storage-cleanup", processStorageDeletions), 30_000);
   setInterval(safely("storage-cleanup", processStorageDeletions), 5 * 60_000);

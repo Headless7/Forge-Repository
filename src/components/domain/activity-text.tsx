@@ -199,6 +199,10 @@ export function describeActivity(event: ActivityDTO, resolveUser: (id: string) =
       return <>added {s(d.kind) === "VIDEO" ? "a clip" : "a picture"}{withCard ? <> to {item}</> : null} ({s(d.filename)})</>;
     case "item.attachment_removed":
       return <>removed {s(d.filename)}{withCard ? <> from {item}</> : null}</>;
+    case "item.restored":
+      return <>restored {item} from the archive</>;
+    case "item.kept":
+      return d.kept ? <>chose to keep {item} in the archive</> : <>stopped keeping {item} in the archive</>;
     case "item.commented":
       return <>commented{withCard ? <> on {item}</> : null}{d.excerpt ? <>: “{s(d.excerpt)}”</> : null}</>;
     default:

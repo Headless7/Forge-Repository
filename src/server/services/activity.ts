@@ -93,7 +93,9 @@ export type ActivityType =
   | "item.tags_changed"
   | "item.attachment_added"
   | "item.attachment_removed"
-  | "item.commented";
+  | "item.commented"
+  | "item.restored"
+  | "item.kept";
 
 const PROJECT_FEED_TYPES: ActivityType[] = [
   "card.created",

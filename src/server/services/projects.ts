@@ -19,6 +19,7 @@ import { Effects } from "./effects";
 import { defaultDiscordServer } from "./discord";
 import { createDefaultForums } from "./forums";
 import { inboxAudience } from "./notifications";
+import { restartArchiveStay } from "./forum-retention";
 import { purgeOne } from "./purge";
 import { avatarUrl } from "./users-lookup";
 
@@ -270,6 +271,7 @@ export async function setProjectArchived(actor: Actor, input: { projectId: strin
   const fx = new Effects();
   await db.transaction(async (tx) => {
     await tx.update(projects).set({ archivedAt: input.archived ? now() : null }).where(eq(projects.id, access.project.id));
+    if (!input.archived) await restartArchiveStay(tx, { projectId: access.project.id });
     // Notifications from an archived project are hidden (and come back on restore).
     fx.notify(await inboxAudience(tx, { projectId: access.project.id }));
     await audit(tx, actor, {

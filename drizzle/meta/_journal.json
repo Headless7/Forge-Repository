@@ -211,6 +211,13 @@
       "when": 1797609244856,
       "tag": "0029_tier_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797976308686,
+      "tag": "0030_forum_items_archive",
+      "breakpoints": true
     }
   ]
 }

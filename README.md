@@ -179,6 +179,12 @@ scripts/               dev/setup/seed/migrate/verify tooling
   that record intact and shows as *pending changes* — it is never treated as
   approved or released. **Published is a tracking state; nothing is deployed to
   Roblox.**
+- **Resolved forum items don't stay forever.** An hourly job archives verified and closed
+  items after 14 days without activity, then deletes them (with their comments and files)
+  after 30 days in the archive.
+  Archived items can be restored, reopened or marked *Keep*, which stops the deletion.
+  Nothing is archived or deleted while the forum or project is archived, and restoring it
+  restarts the countdown. The rules are in `src/lib/forum-archive.ts`.
 - **Links are data, not decoration.** `deliverable_links` are either dependencies
   (the dependant shows as blocked until the prerequisite is approved) or
   associations. Self-links and cycles are refused by the server.

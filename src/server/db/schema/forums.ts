@@ -96,6 +96,10 @@ export const forumItems = pgTable(
     closedAt: tsz(),
     closedById: uuid().references(() => users.id, { onDelete: "set null" }),
     lastActivityAt: tsz().notNull().defaultNow(),
+    /** In the archive since (resolved items only; see lib/forum-archive for when they go in and when they're deleted). */
+    archivedAt: tsz(),
+    /** Someone chose to keep it: it's never deleted from the archive automatically. */
+    kept: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

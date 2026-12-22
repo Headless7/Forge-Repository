@@ -5,12 +5,13 @@ import { ChevronDown, Film, Image as ImageIcon, MessageSquare, Plus, Search, Set
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ITEM_ARCHIVE_AFTER_DAYS, ITEM_DELETE_AFTER_DAYS, itemDeletesAt } from "@/lib/forum-archive";
 import { DEFAULT_ITEM_FILTERS, filterItems, hasNarrowingFilters, matchesScope, type AssigneeFilter, type ItemFilters, type ItemSort, type ReporterFilter } from "@/lib/forum-filter";
 import { FORUM_KIND_META, ITEM_PRIORITY_ORDER, OLD_UPDATE, isResolvedItem, plural, priorityLabel, statusLabel, withArticle } from "@/lib/forum-meta";
 import { qk } from "@/lib/queries";
 import { rpc } from "@/lib/rpc-client";
 import type { ForumItemSummaryDTO, ForumViewDTO, ItemPriority, MemberDTO } from "@/lib/types";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn, formatShortDate, timeAgo } from "@/lib/utils";
 import { useRealtimeProject } from "../realtime";
 import { UserAvatar } from "../domain/avatar";
 import { CreatorMark } from "../domain/creator-mark";
@@ -29,7 +30,7 @@ import { TagManagerDialog } from "./pickers";
 /**
  * One forum (Bugs, QA or a custom tracker). The default view is the global list of every unresolved
  * item across updates; each update (milestone) also has its own list, and resolved items are a
- * filter away.
+ * filter away. Archived ones have a tab of their own, which says when they're deleted.
  */
 export function ForumPage({ initial, members, studioSlug, projectSlug }: { initial: ForumViewDTO; members: MemberDTO[]; studioSlug: string; projectSlug: string }) {
   const projectId = initial.project.id;
@@ -188,16 +189,17 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
 
         {/* Filters */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md bg-surface-3 p-0.5 text-[12.5px]">
+          <div className="flex max-w-full rounded-md bg-surface-3 p-0.5 text-[12.5px] max-sm:w-full">
             {(
               [
                 ["open", "Open"],
                 ["verify", "To verify"],
                 ["resolved", "Resolved"],
                 ["all", "All"],
+                ["archived", "Archived"],
               ] as const
             ).map(([value, label]) => (
-              <button key={value} type="button" onClick={() => set("status")(value)} className={cn("flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-3 font-medium", status === value ? "bg-surface-4 text-fg" : "text-fg-muted hover:text-fg")} aria-pressed={status === value}>
+              <button key={value} type="button" onClick={() => set("status")(value)} className={cn("flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded px-1.5 font-medium max-sm:grow sm:gap-1.5 sm:px-3", status === value ? "bg-surface-4 text-fg" : "text-fg-muted hover:text-fg")} aria-pressed={status === value}>
                 {label}
                 {value === "verify" && toVerify ? <span className="rounded-full bg-state-review/15 px-1.5 text-[10.5px] font-semibold leading-4 text-state-review">{toVerify}</span> : null}
               </button>
@@ -224,6 +226,15 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
           <Select<ItemSort> aria-label="Sort" value={sort} onValueChange={setSort} className="h-8 w-auto min-w-28" options={[{ value: "newest", label: "Newest" }, { value: "priority", label: "Priority" }, { value: "due", label: "Due date" }, { value: "updated", label: "Recently updated" }, { value: "verify", label: "To verify first" }]} />
         </div>
 
+        {status === "archived" ? (
+          <p className="mt-3 max-w-3xl text-[12.5px] text-fg-muted">
+            Resolved {nouns} move here after {ITEM_ARCHIVE_AFTER_DAYS} days without activity.{" "}
+            {readOnly
+              ? `Nothing is deleted while the ${view.project.archived ? "project" : "forum"} is archived.`
+              : `They're deleted for good ${ITEM_DELETE_AFTER_DAYS} days later, unless someone restores or keeps them.`}
+          </p>
+        ) : null}
+
         {/* The list */}
         <div className="mt-4">
           {nothingYet ? (
@@ -236,8 +247,8 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<span className="text-2xl">{forum.icon}</span>}
-              title={status === "open" ? `No open ${nouns} for ${scopeLabel}` : status === "verify" ? `Nothing waiting to be verified for ${scopeLabel}` : status === "resolved" ? `No resolved ${nouns} here` : `No ${nouns} match`}
-              description={narrowed ? "Try clearing a filter." : status === "open" ? "Nothing waiting to be done or verified." : status === "verify" ? `Nothing is marked ${statusLabel(forum.kind, "FIXED").short.toLowerCase()} right now.` : undefined}
+              title={status === "open" ? `No open ${nouns} for ${scopeLabel}` : status === "verify" ? `Nothing waiting to be verified for ${scopeLabel}` : status === "resolved" ? `No resolved ${nouns} here` : status === "archived" ? `No archived ${nouns} here` : `No ${nouns} match`}
+              description={narrowed ? (status !== "archived" && filterItems(view.items, { ...filters, status: "archived" }, viewerId, sort).length ? "Try clearing a filter, or look under Archived." : "Try clearing a filter.") : status === "open" ? "Nothing waiting to be done or verified." : status === "verify" ? `Nothing is marked ${statusLabel(forum.kind, "FIXED").short.toLowerCase()} right now.` : undefined}
               action={
                 narrowed ? (
                   <Button variant="secondary" onClick={() => setFilters((f) => ({ ...DEFAULT_ITEM_FILTERS, scope: f.scope, status: f.status }))}>
@@ -250,14 +261,14 @@ export function ForumPage({ initial, members, studioSlug, projectSlug }: { initi
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface-2">
               {filtered.map((b) => (
                 <li key={b.id}>
-                  <ItemRow item={b} kind={forum.kind} membersById={membersById} tagsById={tagsById} milestoneName={b.milestoneId ? (milestonesById.get(b.milestoneId)?.name ?? null) : null} showUpdate={scope === "all"} onOpen={() => openItem(b.number)} />
+                  <ItemRow item={b} kind={forum.kind} membersById={membersById} tagsById={tagsById} milestoneName={b.milestoneId ? (milestonesById.get(b.milestoneId)?.name ?? null) : null} showUpdate={scope === "all"} frozen={readOnly} onOpen={() => openItem(b.number)} />
                 </li>
               ))}
             </ul>
           )}
           {!nothingYet && filtered.length ? (
             <p className="mt-2 text-[11.5px] text-fg-subtle">
-              {filtered.length} {filtered.length === 1 ? noun : nouns} · {status === "open" ? "open, in progress or waiting for verification" : status === "verify" ? "waiting for verification" : status === "resolved" ? "verified or closed" : "all statuses"}
+              {filtered.length} {filtered.length === 1 ? noun : nouns} · {status === "open" ? "open, in progress or waiting for verification" : status === "verify" ? "waiting for verification" : status === "resolved" ? "verified or closed" : status === "archived" ? "in the archive" : "all statuses"}
             </p>
           ) : null}
         </div>
@@ -288,6 +299,7 @@ function ItemRow({
   tagsById,
   milestoneName,
   showUpdate,
+  frozen,
   onOpen,
 }: {
   item: ForumItemSummaryDTO;
@@ -296,11 +308,14 @@ function ItemRow({
   tagsById: Map<string, { id: string; name: string; color: string }>;
   milestoneName: string | null;
   showUpdate: boolean;
+  /** The project or forum is archived, so nothing in the archive is being deleted. */
+  frozen: boolean;
   onOpen: () => void;
 }) {
   const assignee = item.assigneeId ? membersById.get(item.assigneeId) : undefined;
   // Former members and unknown people show nothing in the list.
   const reporter = item.reportedById ? membersById.get(item.reportedById) : undefined;
+  const deletesAt = frozen ? null : itemDeletesAt(item);
   const tags = item.tagIds.map((id) => tagsById.get(id)).filter((t): t is { id: string; name: string; color: string } => Boolean(t));
   return (
     <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:outline-none md:items-center">
@@ -327,6 +342,8 @@ function ItemRow({
               <MessageSquare className="size-3" /> {item.counts.comments}
             </span>
           ) : null}
+          {item.archivedAt && item.kept ? <span className="rounded bg-surface-4 px-1 text-fg-muted">Kept</span> : null}
+          {deletesAt ? <span className="text-fg-muted">Deletes on {formatShortDate(deletesAt)}</span> : null}
           <span>{timeAgo(item.createdAt)}</span>
           <CreatorMark person={reporter} verb="Reported" />
         </div>

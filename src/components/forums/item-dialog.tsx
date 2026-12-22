@@ -1,23 +1,24 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Copy, Eye, History, Link2, Pencil, Play, RotateCcw, Trash2, Undo2, X, XCircle } from "lucide-react";
+import { ArchiveRestore, CircleCheck, Copy, Eye, History, Link2, Pencil, Play, RotateCcw, Trash2, Undo2, X, XCircle } from "lucide-react";
 import { Dialog as D, VisuallyHidden } from "radix-ui";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ITEM_ARCHIVE_AFTER_DAYS, itemDeletesAt } from "@/lib/forum-archive";
 import { FORUM_KIND_META, ITEM_PRIORITY_ORDER, ITEM_RESOLUTION_META, ITEM_RESOLUTION_ORDER, OLD_UPDATE, fromUpdateChoice, isResolvedItem, priorityLabel, statusLabel, updateChoiceOf } from "@/lib/forum-meta";
 import { qk, useItemMutation, useRpcMutation } from "@/lib/queries";
 import { recentPeopleKey } from "@/lib/recent-people";
 import { rpc } from "@/lib/rpc-client";
 import type { ForumDTO, ForumItemDetailDTO, ForumViewDTO, ItemPriority, ItemResolution, MemberDTO } from "@/lib/types";
-import { cn, formatDateTime, timeAgo } from "@/lib/utils";
+import { cn, formatDateTime, formatShortDate, timeAgo } from "@/lib/utils";
 import { RichText } from "../comments/rich-text";
 import { describeActivity } from "../domain/activity-text";
 import { UserAvatar } from "../domain/avatar";
 import { MemberPopover } from "../domain/member-popover";
 import { TipAnchor, useTipOnOpen } from "../tutorial/tutorial";
 import { Button } from "../ui/button";
-import { Select, Skeleton } from "../ui/controls";
+import { Select, Skeleton, Switch } from "../ui/controls";
 import { ConfirmDialog, keepOpenForToasts } from "../ui/dialog";
 import { Textarea } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger, Tooltip } from "../ui/menu";
@@ -76,7 +77,8 @@ export function ItemDialog({
   const milestone = item?.milestoneId ? view.milestones.find((m) => m.id === item.milestoneId) : null;
   const membersById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
-  useTipOnOpen("forums.workflow", Boolean(item));
+  // Not on an archived one: its panel is about the archive, not the workflow.
+  useTipOnOpen("forums.workflow", Boolean(item) && !item?.archivedAt);
 
   const copyLink = () => {
     if (!item) return;
@@ -121,6 +123,7 @@ export function ItemDialog({
               {milestone ? <span className="text-fg-subtle"> · {milestone.name}</span> : item?.old ? <span className="text-fg-subtle"> · {OLD_UPDATE.label}</span> : null}
             </span>
             <span className="flex-1" />
+            {item?.archivedAt ? <span className="rounded bg-warning/15 px-1.5 text-[11px] font-semibold leading-5 text-warning">Archived</span> : null}
             {item ? <ItemStatusPill kind={forum.kind} status={item.status} resolution={item.resolution} size="md" short className="sm:hidden" /> : null}
             {item ? <ItemStatusPill kind={forum.kind} status={item.status} resolution={item.resolution} size="md" className="hidden sm:inline-flex" /> : null}
             <Tooltip content="Copy link">
@@ -185,12 +188,16 @@ export function ItemDialog({
                 </div>
 
                 <aside className="grid content-start gap-3 lg:sticky lg:top-0">
-                  <TipAnchor tip="forums.workflow" facts={{ canFix: perms.canMarkDone || (perms.canSelfAssign && !item.assigneeId), canVerify: perms.canVerify, noun }}>
-                    <section className="rounded-xl border border-border bg-surface-2 p-3" aria-label="Workflow">
-                      <p className="mb-2 text-[12px] text-fg-muted">{statusLabel(forum.kind, item.status).description}</p>
-                      <StatusActions item={item} forum={forum} pending={setStatus.isPending} onStatus={(status, resolution) => setStatus.mutate({ itemId, status, resolution })} />
-                    </section>
-                  </TipAnchor>
+                  {item.archivedAt ? (
+                    <ArchivePanel item={item} noun={noun} projectId={projectId} frozen={view.project.archived ? "project" : forum.archived ? "forum" : null} reopening={setStatus.isPending} onReopen={() => setStatus.mutate({ itemId, status: "OPEN" })} />
+                  ) : (
+                    <TipAnchor tip="forums.workflow" facts={{ canFix: perms.canMarkDone || (perms.canSelfAssign && !item.assigneeId), canVerify: perms.canVerify, noun }}>
+                      <section className="rounded-xl border border-border bg-surface-2 p-3" aria-label="Workflow">
+                        <p className="mb-2 text-[12px] text-fg-muted">{statusLabel(forum.kind, item.status).description}</p>
+                        <StatusActions item={item} forum={forum} pending={setStatus.isPending} onStatus={(status, resolution) => setStatus.mutate({ itemId, status, resolution })} />
+                      </section>
+                    </TipAnchor>
+                  )}
                   <section className="rounded-xl border border-border bg-surface-2 px-3 py-1.5" aria-label="Details">
                     <Row label="Status">
                       <ItemStatusPill kind={forum.kind} status={item.status} resolution={item.resolution} size="sm" />
@@ -255,7 +262,7 @@ export function ItemDialog({
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete this ${noun}?`}
-        description={`Its comments, pictures and clips go with it. Closing a ${noun} keeps the record; deleting is for mistakes and duplicates.`}
+        description={`Its comments, pictures and clips go with it. ${item?.archivedAt ? "This can't be undone." : `Closing a ${noun} keeps it for a while in the archive; deleting is for mistakes and duplicates.`}`}
         confirmLabel="Delete"
         destructive
         loading={remove.isPending}
@@ -276,6 +283,48 @@ function Person({ id, membersById, withAvatar, handle }: { id: string | null; me
       {withAvatar ? <UserAvatar user={m} size="xs" online={m.online} /> : null}
       <span className="truncate">{handle ? `@${m.username}` : m.displayName}</span>
     </MemberPopover>
+  );
+}
+
+/** What replaces the workflow while an item is in the archive: when it's deleted, and how to stop that. */
+function ArchivePanel({ item, noun, projectId, frozen, reopening, onReopen }: { item: ForumItemDetailDTO; noun: string; projectId: string; frozen: "project" | "forum" | null; reopening: boolean; onReopen: () => void }) {
+  const restore = useItemMutation("item.restore", item.id, projectId, { onSuccess: () => toast.success(`${capitalize(noun)} restored to Resolved.`) });
+  const keep = useItemMutation("item.keep", item.id, projectId);
+  const deletesAt = itemDeletesAt(item);
+  const busy = restore.isPending || keep.isPending || reopening;
+  return (
+    <section className="rounded-xl border border-border bg-surface-2 p-3" aria-label="Archive">
+      <p className="text-[12px] text-fg-muted">
+        Archived <time title={formatDateTime(item.archivedAt!)}>{timeAgo(item.archivedAt!)}</time>.{" "}
+        {frozen ? (
+          `Nothing is deleted while the ${frozen} is archived.`
+        ) : deletesAt ? (
+          <>
+            It will be deleted for good on <strong className="font-medium text-fg">{formatShortDate(deletesAt)}</strong>, with its comments and files.
+          </>
+        ) : (
+          "It's being kept, so it won't be deleted automatically."
+        )}
+      </p>
+      {item.permissions.canRestore ? (
+        <>
+          <label className="mt-3 flex min-h-6 cursor-pointer items-center justify-between gap-3 text-[13px] font-medium">
+            Keep this {noun}
+            <Switch checked={item.kept} disabled={busy} onCheckedChange={(kept) => keep.mutate({ itemId: item.id, kept })} />
+          </label>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <Tooltip content={`Back to Resolved for at least ${ITEM_ARCHIVE_AFTER_DAYS} days`}>
+              <Button variant="secondary" size="sm" loading={restore.isPending} disabled={busy} onClick={() => restore.mutate({ itemId: item.id })}>
+                <ArchiveRestore /> Restore
+              </Button>
+            </Tooltip>
+            <Button variant="secondary" size="sm" loading={reopening} disabled={busy} onClick={onReopen}>
+              <RotateCcw /> Reopen
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </section>
   );
 }
 

@@ -339,7 +339,7 @@ export async function requireForum(userId: string, forumId: string, ex: Executor
   return { access, forum };
 }
 
-export function computeItemPermissions(access: ProjectAccess, forum: Pick<ForumRow, "archivedAt">, item: Pick<ItemRow, "reportedById" | "assigneeId" | "reviewerId">): ItemPermissions {
+export function computeItemPermissions(access: ProjectAccess, forum: Pick<ForumRow, "archivedAt">, item: Pick<ItemRow, "reportedById" | "assigneeId" | "reviewerId" | "archivedAt">): ItemPermissions {
   return itemPermissions({
     role: access.role,
     userId: access.userId,

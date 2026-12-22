@@ -275,7 +275,8 @@ export function cardPermissions({ role, userId, card, allowSelfApproval }: CardP
 export interface ItemPermissionInput {
   role: string;
   userId: string;
-  item: { reportedById: string | null; assigneeId: string | null; reviewerId: string | null };
+  /** `archivedAt`: the item itself is in the archive (read-only until it's restored or reopened). */
+  item: { reportedById: string | null; assigneeId: string | null; reviewerId: string | null; archivedAt?: unknown };
   /** The project or the forum is archived: everything is read-only. */
   readOnly?: boolean;
 }
@@ -297,6 +298,8 @@ export interface ItemPermissions {
   canComment: boolean;
   canUpload: boolean;
   canDelete: boolean;
+  /** Take it out of the archive, or choose to keep it there. */
+  canRestore: boolean;
   canManageTags: boolean;
 }
 
@@ -323,9 +326,11 @@ export function itemPermissions({ role, userId, item, readOnly }: ItemPermission
     canUpload: has("attachment.upload") && canEdit,
     // Admins delete anything; whoever reported it can take their own report back.
     canDelete: has("item.delete") || (has("item.editOwn") && isReporter),
+    canRestore: false,
     canManageTags: has("forum.manage"),
   };
-  if (!readOnly) return base;
-  // Read-only (archived): only Admins still delete.
-  return { ...base, canEdit: false, canMarkDone: false, canAssign: false, canSelfAssign: false, canVerify: false, canClose: false, canComment: false, canUpload: false, canDelete: has("item.delete"), canManageTags: false };
+  if (!readOnly && !item.archivedAt) return base;
+  // Read-only. In an archived project or forum only Admins still delete; an item that is itself in the
+  // archive can still be deleted by its reporter, and brought back by anyone who could have reopened it.
+  return { ...base, canRestore: !readOnly && (base.canEdit || base.canVerify), canEdit: false, canMarkDone: false, canAssign: false, canSelfAssign: false, canVerify: false, canClose: false, canComment: false, canUpload: false, canDelete: readOnly ? has("item.delete") : base.canDelete, canManageTags: false };
 }

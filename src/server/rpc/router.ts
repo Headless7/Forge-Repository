@@ -1269,6 +1269,14 @@ export const appRouter = {
     input: z.object({ itemId: idSchema, status: itemStatusSchema, resolution: itemResolutionSchema.nullable().optional() }),
     handler: ({ actor }, i) => forums.setItemStatus(actor, i),
   }),
+  "item.restore": proc({
+    input: z.object({ itemId: idSchema }),
+    handler: ({ actor }, i) => forums.restoreItem(actor, i),
+  }),
+  "item.keep": proc({
+    input: z.object({ itemId: idSchema, kept: z.boolean() }),
+    handler: ({ actor }, i) => forums.keepItem(actor, i),
+  }),
   "item.delete": proc({
     input: z.object({ itemId: idSchema }),
     handler: ({ actor }, i) => forums.deleteItem(actor, i),

@@ -7,8 +7,11 @@ import type { ForumItemSummaryDTO, ItemPriority } from "./types";
 
 /** "all": every update · "none": items without one · "old": filed under Old · otherwise a milestone id. */
 export type ItemScope = "all" | "none" | "old" | (string & {});
-/** "open": unresolved · "verify": fixed or done, waiting to be verified · "resolved": verified or closed. */
-export type ItemStatusFilter = "open" | "verify" | "resolved" | "all";
+/**
+ * "open": unresolved · "verify": fixed or done, waiting to be verified · "resolved": verified or closed ·
+ * "archived": resolved a while ago (see forum-archive). Archived items show only there, never under "all".
+ */
+export type ItemStatusFilter = "open" | "verify" | "resolved" | "all" | "archived";
 export type ItemSort = "newest" | "priority" | "updated" | "due" | "verify";
 /** Anyone · "none": unassigned · "me": the viewer · otherwise a member id. */
 export type AssigneeFilter = "any" | "none" | "me" | (string & {});
@@ -29,7 +32,7 @@ export interface ItemFilters {
 
 export const DEFAULT_ITEM_FILTERS: ItemFilters = { scope: "all", status: "open", priority: "any", tagId: "any", assignee: "any", reporter: "any", mine: false, query: "" };
 
-type Item = Pick<ForumItemSummaryDTO, "key" | "title" | "status" | "priority" | "milestoneId" | "old" | "tagIds" | "assigneeId" | "reviewerId" | "reportedById" | "dueAt" | "createdAt" | "lastActivityAt">;
+type Item = Pick<ForumItemSummaryDTO, "key" | "title" | "status" | "priority" | "milestoneId" | "old" | "tagIds" | "assigneeId" | "reviewerId" | "reportedById" | "dueAt" | "createdAt" | "lastActivityAt" | "archivedAt">;
 
 export function matchesItemFilters(item: Item, f: ItemFilters, viewerId: string): boolean {
   if (!matchesScope(item, f.scope)) return false;
@@ -55,7 +58,8 @@ export function matchesScope(item: Pick<Item, "milestoneId" | "old">, scope: Ite
   return item.milestoneId === scope;
 }
 
-export function matchesStatus(item: Pick<Item, "status">, status: ItemStatusFilter): boolean {
+export function matchesStatus(item: Pick<Item, "status" | "archivedAt">, status: ItemStatusFilter): boolean {
+  if (status === "archived" || item.archivedAt) return status === "archived" && Boolean(item.archivedAt);
   if (status === "open") return !isResolvedItem(item.status);
   if (status === "verify") return item.status === "FIXED";
   if (status === "resolved") return isResolvedItem(item.status);

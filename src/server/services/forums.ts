@@ -4,6 +4,7 @@
  * (and optionally to one update / milestone), have one assignee who does them and one reviewer who
  * verifies, and carry tags, pictures/clips and a flat comment thread. Unresolved items (open, in
  * progress or done-but-unverified) stay in the forum's global list whatever update they belong to.
+ * Resolved ones are archived after a while and later deleted (see forum-retention).
  */
 import { and, asc, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { DEFAULT_FORUMS, itemKey as makeItemKey, keyPrefixFrom } from "@/lib/forum-meta";
@@ -24,6 +25,7 @@ import type { Actor } from "./context";
 import { Effects } from "./effects";
 import { filterProjectMembers } from "./members-query";
 import { NotificationBatch, type NotifyInput } from "./notifications";
+import { restartArchiveStay } from "./forum-retention";
 import { enqueueStorageCleanup, storageUnits } from "./purge";
 
 type TagRow = typeof forumTags.$inferSelect;
@@ -244,6 +246,7 @@ export async function updateForum(actor: Actor, input: UpdateForumInput): Promis
       if (input.archived && forum.kind !== "CUSTOM") throw invalid("Bugs and QA are part of every project and can't be archived.");
       patch.archivedAt = input.archived ? now() : null;
       patch.archivedById = input.archived ? actor.userId : null;
+      if (!input.archived) await restartArchiveStay(tx, { forumId: forum.id });
       await logActivity(tx, { studioId: access.studioId, projectId: forum.projectId, actorId: actor.userId, type: input.archived ? "forum.archived" : "forum.restored", data: { forumName: forum.name, forumSlug: forum.slug } });
     }
     if (input.position !== undefined) patch.position = input.position;
@@ -310,6 +313,8 @@ async function summaries(access: ProjectAccess, forum: ForumRow, rows: ItemRow[]
         fixedAt: b.fixedAt?.toISOString() ?? null,
         verifiedAt: b.verifiedAt?.toISOString() ?? null,
         closedAt: b.closedAt?.toISOString() ?? null,
+        archivedAt: b.archivedAt?.toISOString() ?? null,
+        kept: b.kept,
         lastActivityAt: b.lastActivityAt.toISOString(),
         createdAt: b.createdAt.toISOString(),
         updatedAt: b.updatedAt.toISOString(),
@@ -336,7 +341,7 @@ async function loadDetail(ctx: ItemAccess): Promise<ForumItemDetailDTO> {
   };
 }
 
-/** A forum with everything its page needs: items (resolved ones too), tags, the project's updates and the other forums. */
+/** A forum with everything its page needs: items (resolved and archived ones too), tags, the project's updates and the other forums. */
 export async function getForumView(actor: Actor, forumId: string): Promise<ForumViewDTO> {
   const { forum, access } = await requireForum(actor.userId, forumId);
   const [rows, tags, ms, all] = await Promise.all([
@@ -616,8 +621,8 @@ export async function setItemStatus(actor: Actor, input: { itemId: string; statu
       break;
     }
     case "OPEN": {
-      if (!perms.canEdit && !perms.canVerify) throw forbidden("You don't have permission to reopen this.");
-      Object.assign(patch, { fixedAt: null, fixedById: null, verifiedAt: null, verifiedById: null, closedAt: null, closedById: null, resolution: null });
+      if (!perms.canEdit && !perms.canVerify && !perms.canRestore) throw forbidden("You don't have permission to reopen this.");
+      Object.assign(patch, { archivedAt: null, fixedAt: null, fixedById: null, verifiedAt: null, verifiedById: null, closedAt: null, closedById: null, resolution: null });
       batch.add(itemNotice(ctx, actor.userId, "ITEM_REOPENED", others([item.assigneeId]), { from }));
       break;
     }
@@ -643,6 +648,36 @@ export async function setItemStatus(actor: Actor, input: { itemId: string; statu
     fx.item(item.projectId, item.id);
   });
   fx.flush(actor.clientId);
+  return getItem(actor, item.id);
+}
+
+// ── The archive ─────────────────────────────────────────────────────────────
+
+/** Takes an item out of the archive, still resolved: it's archived again after another quiet spell. */
+export async function restoreItem(actor: Actor, input: { itemId: string }): Promise<ForumItemDetailDTO> {
+  const ctx = await requireItem(actor.userId, input.itemId);
+  if (!ctx.item.archivedAt) return loadDetail(ctx);
+  return changeArchived(actor, ctx, { archivedAt: null, lastActivityAt: now() }, "item.restored");
+}
+
+/** Keeps an archived item from being deleted automatically, or lets the countdown apply to it again. */
+export async function keepItem(actor: Actor, input: { itemId: string; kept: boolean }): Promise<ForumItemDetailDTO> {
+  const ctx = await requireItem(actor.userId, input.itemId);
+  if (!ctx.item.archivedAt) throw conflict("It isn't in the archive.");
+  if (ctx.item.kept === input.kept) return loadDetail(ctx);
+  // No longer kept: a full stay from now, rather than disappearing at once if it's been there for long.
+  return changeArchived(actor, ctx, input.kept ? { kept: true } : { kept: false, archivedAt: now() }, "item.kept", { kept: input.kept });
+}
+
+async function changeArchived(actor: Actor, ctx: ItemAccess, patch: Partial<typeof forumItems.$inferInsert>, type: "item.restored" | "item.kept", data: Record<string, unknown> = {}) {
+  const { item, forum, access } = ctx;
+  assertItem(ctx.perms, "canRestore", `You don't have permission to restore or keep this ${forum.itemLabel}.`);
+  await db.transaction(async (tx) => {
+    const updated = await tx.update(forumItems).set(patch).where(eq(forumItems.id, item.id)).returning({ id: forumItems.id });
+    if (!updated.length) throw notFound("Item");
+    await logActivity(tx, { studioId: access.studioId, projectId: item.projectId, itemId: item.id, actorId: actor.userId, type, data: { noun: forum.itemLabel, ...data } });
+  });
+  new Effects().item(item.projectId, item.id).flush(actor.clientId);
   return getItem(actor, item.id);
 }
 
@@ -727,15 +762,18 @@ export async function removeItemAttachment(actor: Actor, input: { attachmentId: 
 
 // ── Deleting ────────────────────────────────────────────────────────────────
 
+/** Deletes an item with its comments, and queues its files for removal. Callers check that it may go. */
+export async function deleteItemRecords(tx: Executor, itemId: string, why = "deleted") {
+  const files = await tx.select().from(attachments).where(eq(attachments.itemId, itemId));
+  await tx.delete(forumItems).where(eq(forumItems.id, itemId));
+  await enqueueStorageCleanup(tx, [...new Set(files.flatMap(storageUnits))], `item ${itemId} ${why}`);
+}
+
 /** Permanently deletes an item with its comments and files (its reporter or an admin; closing is the usual way to retire one). */
 export async function deleteItem(actor: Actor, input: { itemId: string }) {
   const ctx = await requireItem(actor.userId, input.itemId);
   assertItem(ctx.perms, "canDelete", `Only whoever reported this ${ctx.forum.itemLabel} or an Admin can delete it. Close it instead.`);
-  await db.transaction(async (tx) => {
-    const files = await tx.select().from(attachments).where(eq(attachments.itemId, ctx.item.id));
-    await tx.delete(forumItems).where(eq(forumItems.id, ctx.item.id));
-    await enqueueStorageCleanup(tx, [...new Set(files.flatMap(storageUnits))], `item ${ctx.item.id} deleted`);
-  });
+  await db.transaction((tx) => deleteItemRecords(tx, ctx.item.id));
   new Effects().item(ctx.item.projectId, null).flush(actor.clientId);
   return { ok: true };
 }

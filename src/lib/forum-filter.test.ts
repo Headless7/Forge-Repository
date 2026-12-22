@@ -21,6 +21,7 @@ function item(overrides: Partial<ForumItemSummaryDTO> & { title: string }): Item
     reviewerId: null,
     reportedById: null,
     dueAt: null,
+    archivedAt: null,
     createdAt: `2026-10-${String(n).padStart(2, "0")}T10:00:00.000Z`,
     lastActivityAt: `2026-10-${String(n).padStart(2, "0")}T10:00:00.000Z`,
     ...overrides,
@@ -42,6 +43,13 @@ describe("forum list filters", () => {
     expect(titles({})).toEqual(["Bo fixes, I verify", "Unassigned, Bo reported", "Ana fixes, I reported", "Mine to fix, Ana reported"]);
     expect(titles({ status: "resolved" })).toEqual(["Verified one"]);
     expect(titles({ status: "all" })).toHaveLength(5);
+  });
+
+  it("shows archived items only under Archived", () => {
+    const archived = item({ title: "Long done", status: "VERIFIED", archivedAt: "2026-10-01T10:00:00.000Z" });
+    const shown = (status: ItemFilters["status"]) => filterItems([...items, archived], { ...DEFAULT_ITEM_FILTERS, status }, ME, "newest").map((i) => i.title);
+    expect(shown("archived")).toEqual(["Long done"]);
+    for (const status of ["open", "verify", "resolved", "all"] as const) expect(shown(status)).not.toContain("Long done");
   });
 
   it("filters by assignee: a member, me, or nobody", () => {

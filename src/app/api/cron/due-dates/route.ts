@@ -7,6 +7,7 @@ import { sharedRateLimiter } from "@/server/rate-limit";
 import { processStorageDeletions } from "@/server/services/purge";
 import { processDiscordDeliveries, runDiscordDueDigests } from "@/server/services/discord";
 import { processDiscordDmDeliveries } from "@/server/services/discord-dm";
+import { tidyResolvedItems } from "@/server/services/forum-retention";
 import { processPushDeliveries } from "@/server/services/push";
 import { evictStaleRobloxAssets } from "@/server/services/roblox";
 
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
   const robloxAssetsFreed = await evictStaleRobloxAssets();
   await sharedRateLimiter.sweep();
   const emailLinksRemoved = await scrubExpiredOutboxLinks();
+  const forumItems = await tidyResolvedItems();
   const storageCleanup = await processStorageDeletions();
-  return NextResponse.json({ ok: true, reminders, push, discord: { ...discord, digests: discordDigests, dms: discordDms }, robloxAssetsFreed, emailLinksRemoved, storageCleanup });
+  return NextResponse.json({ ok: true, reminders, push, discord: { ...discord, digests: discordDigests, dms: discordDms }, robloxAssetsFreed, emailLinksRemoved, forumItems, storageCleanup });
 }

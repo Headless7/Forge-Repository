@@ -931,6 +931,10 @@ export interface ForumItemSummaryDTO {
   fixedAt: string | null;
   verifiedAt: string | null;
   closedAt: string | null;
+  /** In the archive since (read-only until it's restored or reopened); null: not archived. */
+  archivedAt: string | null;
+  /** Never deleted from the archive automatically. */
+  kept: boolean;
   lastActivityAt: string;
   createdAt: string;
   updatedAt: string;

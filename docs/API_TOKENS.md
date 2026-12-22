@@ -57,7 +57,7 @@ tag management, token management, account and studio procedures) is refused with
 | Procedure | Input | Returns |
 |---|---|---|
 | `forum.list` | `{ "projectId" }` | the project's forums (`id`, `slug`, `name`, `kind`, `itemLabel`) |
-| `forum.get` | `{ "projectId", "slug" }` or `{ "forumId" }` | the forum view: `items[]` (all statuses, resolved too), `tags[]`, `milestones[]`, `forums[]` |
+| `forum.get` | `{ "projectId", "slug" }` or `{ "forumId" }` | the forum view: `items[]` (all statuses, resolved and archived too), `tags[]`, `milestones[]`, `forums[]` |
 | `item.get` | `{ "itemId" }` or `{ "forumId", "number" }` | one item with `description`, `attachments`, `comments`, `tagIds`, `assigneeId` |
 | `item.activity` | `{ "itemId" }` | the item's history (who changed what, when) |
 | `project.access` | `{ "projectId" }` | the project's people: `userId`, `displayName`, `username`, roles, `hasAccess`; no emails |
@@ -73,7 +73,8 @@ tag management, token management, account and studio procedures) is refused with
 - **Member ids**: `project.access` returns `userId` and `displayName` for everyone who can open the
   project (`hasAccess: true`). Use `userId` as `assigneeId`.
 - **Item ids**: `forum.get` returns `items[]` with `id`, `key` (e.g. `UTD-B12`), `number`, `title`,
-  `status`, `assigneeId`, `tagIds`, `reportedById`, `lastActivityAt`.
+  `status`, `assigneeId`, `tagIds`, `reportedById`, `lastActivityAt`, `archivedAt`. An item with `archivedAt` set is
+  resolved and read-only, so skip it: `item.triage` is refused until someone restores it.
 
 ### curl examples
 
